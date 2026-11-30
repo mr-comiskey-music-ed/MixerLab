@@ -32,21 +32,22 @@ export interface Assignment {
 export interface LevelDef {
   id: string;
   label: string;
+  about?: string; // one line on what the level asks (shown when the teacher hovers or taps a column)
 }
 
 /** The levels each item is made of (empty = the item isn't split into levels). */
 export function levelCatalog(item: AssignmentItem): LevelDef[] {
   switch (item) {
     case 'scenarios':
-      return SCENARIOS.map((sc, i) => ({ id: String(sc.id), label: `#${i + 1} ${sc.title}` }));
+      return SCENARIOS.map((sc, i) => ({ id: String(sc.id), label: `#${i + 1} ${sc.title}`, about: sc.problem }));
     case 'match':
-      return REFERENCE_PROFILES.map((p) => ({ id: p.id, label: p.name }));
+      return REFERENCE_PROFILES.map((p) => ({ id: p.id, label: p.name, about: p.description }));
     case 'freqid':
-      return FREQ_ID_LEVELS.map((l, i) => ({ id: String(i + 1), label: `L${i + 1} ${l.title}` }));
+      return FREQ_ID_LEVELS.map((l, i) => ({ id: String(i + 1), label: `L${i + 1} ${l.title}`, about: l.blurb }));
     case 'freqband':
-      return FREQ_BAND_LEVELS.map((l, i) => ({ id: String(i + 1), label: `L${i + 1} ${l.title}` }));
+      return FREQ_BAND_LEVELS.map((l, i) => ({ id: String(i + 1), label: `L${i + 1} ${l.title}`, about: l.blurb }));
     case 'freqtweak':
-      return FREQ_TWEAK_LEVELS.map((l, i) => ({ id: String(i + 1), label: `L${i + 1} ${l.title}` }));
+      return FREQ_TWEAK_LEVELS.map((l, i) => ({ id: String(i + 1), label: `L${i + 1} ${l.title}`, about: l.blurb }));
     default:
       return [];
   }

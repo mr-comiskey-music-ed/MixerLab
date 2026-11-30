@@ -1058,8 +1058,16 @@ const ClassGrid: React.FC<{
   // Columns: per item, its levels (or a single column for Learn / What Changed / My Mix)
   const cols = summary.flatMap((c) =>
     c.item.id === 'learn' || c.levels.length === 0
-      ? [{ item: c.item, id: '*', head: c.item.id === 'learn' ? 'steps' : '%', title: c.item.label, avg: c.partAvg as number | null, sub: `${c.students}` }]
-      : c.levels.map((l) => ({ item: c.item, id: l.id, head: shortLevel(l.label), title: l.label, avg: l.avg, sub: `${l.done}/${l.assigned}` }))
+      ? [{ item: c.item, id: '*', head: c.item.id === 'learn' ? 'steps' : '%', title: c.item.label, about: undefined as string | undefined, avg: c.partAvg as number | null, sub: `${c.students}` }]
+      : c.levels.map((l) => ({
+          item: c.item,
+          id: l.id,
+          head: shortLevel(l.label),
+          title: l.label,
+          about: levelCatalog(c.item.id).find((x) => x.id === l.id)?.about,
+          avg: l.avg,
+          sub: `${l.done}/${l.assigned}`
+        }))
   );
   const groups = summary.map((c) => ({ label: c.item.label, span: c.item.id === 'learn' || c.levels.length === 0 ? 1 : c.levels.length }));
   const cellClass = (pct: number | null) => `${levelChipClass(pct)} border`;
@@ -1082,8 +1090,33 @@ const ClassGrid: React.FC<{
             </th>
             <th className="p-2 text-left">Grade</th>
             {cols.map((c, i) => (
-              <th key={i} title={c.title} className="p-1 text-center font-normal whitespace-nowrap">
-                {c.head}
+              <th key={i} className="p-1 text-center font-normal whitespace-nowrap">
+                {/* Hover (or tap, on touch screens) shows what the level is */}
+                <span className="relative inline-block group">
+                  <button
+                    type="button"
+                    className="underline decoration-dotted decoration-zinc-600 underline-offset-2 hover:text-zinc-200 focus:text-zinc-200 focus:outline-none cursor-help"
+                    aria-label={`${c.title}${c.about ? `: ${c.about}` : ''}`}
+                  >
+                    {c.head}
+                  </button>
+                  <span
+                    role="tooltip"
+                    className={`pointer-events-none absolute top-full mt-1 z-30 w-56 whitespace-normal text-left rounded-md border border-zinc-600 bg-zinc-800 px-2.5 py-2 shadow-xl text-[11px] leading-snug text-zinc-200 opacity-0 invisible group-hover:opacity-100 group-hover:visible group-focus-within:opacity-100 group-focus-within:visible transition-opacity ${
+                      i > cols.length / 2 ? 'right-0' : 'left-0'
+                    }`}
+                  >
+                    <strong className="block text-zinc-50">
+                      {c.id === '*' ? c.title : `${c.item.label.replace(' (Learn)', '')}: ${c.title}`}
+                    </strong>
+                    {c.about && <span className="block mt-0.5 text-zinc-400">{c.about}</span>}
+                    {c.avg !== null && (
+                      <span className="block mt-1 text-zinc-400">
+                        Class average {c.avg}% · {c.sub} {c.item.id === 'learn' || c.id === '*' ? 'students' : 'did it'}
+                      </span>
+                    )}
+                  </span>
+                </span>
               </th>
             ))}
           </tr>
