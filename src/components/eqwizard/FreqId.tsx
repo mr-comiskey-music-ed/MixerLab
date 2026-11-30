@@ -177,7 +177,7 @@ export const FreqId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit }) =>
           }`}
         >
           <strong>{sc === 100 ? 'Nice ears!' : sc ? `Close, ${sc}% credit.` : 'Not quite.'}</strong> The tone was{' '}
-          <strong>{q.freq} Hz</strong>: {answerLabel(q.answer)}. Play it again to lock in the sound.
+          <strong>{q.freq} Hz</strong>: {answerLabel(q.answer)}. Play it again to lock in the sound and train your ears.
         </div>
       )}
 
