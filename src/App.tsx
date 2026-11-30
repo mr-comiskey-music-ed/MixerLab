@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { ChannelSettings, MasterSettings, MyMix, ScenarioItem, TabId, ChallengeTabId, isChallengeTab, CHALLENGE_TABS, tabAccent, EqSectionId, EqWizardScores, emptyEqScores } from './types/audio';
 import { EqWizard } from './components/eqwizard/EqWizard';
 import { GeqFoldout } from './components/GeqFoldout';
-import { readAssignmentFromUrl, isEverything, matchAverage } from './utils/assignment';
+import { readAssignmentFromUrl, isEverything, assignedLevels } from './utils/assignment';
 import { audioEngine } from './audio/audioEngine';
 import { BUILTIN_SONGS, DEFAULT_SONG_ID } from './audio/songs';
 import { TransportHeader } from './components/TransportHeader';
@@ -37,6 +37,21 @@ export default function App() {
   const assignment = useMemo(() => readAssignmentFromUrl(), []);
   const visibleChallenges = CHALLENGE_TABS.filter(t => assignment.items.includes(t.id));
   const visibleEqSections = (['freqid', 'freqband', 'freqtweak'] as EqSectionId[]).filter(s => assignment.items.includes(s));
+  // Levels the assignment counts (all of them unless the teacher picked some)
+  const scenarioIds = useMemo(() => assignedLevels(assignment, 'scenarios').map(l => Number(l.id)), [assignment]);
+  const assignedScenarios = useMemo(() => SCENARIOS.filter(sc => scenarioIds.includes(sc.id)), [scenarioIds]);
+  const assignedReferences = useMemo(() => {
+    const ids = assignedLevels(assignment, 'match').map(l => l.id);
+    return REFERENCE_PROFILES.filter(p => ids.includes(p.id));
+  }, [assignment]);
+  const eqLevelIndexes = useMemo(
+    () => ({
+      freqid: assignedLevels(assignment, 'freqid').map(l => Number(l.id) - 1),
+      freqband: assignedLevels(assignment, 'freqband').map(l => Number(l.id) - 1),
+      freqtweak: assignedLevels(assignment, 'freqtweak').map(l => Number(l.id) - 1)
+    }),
+    [assignment]
+  );
 
   // Which challenge the CHALLENGES tab returns to
   const [lastChallengeTab, setLastChallengeTab] = useState<ChallengeTabId>(visibleChallenges[0]?.id ?? 'scenarios');
@@ -56,7 +71,7 @@ export default function App() {
   const [matchScores, setMatchScores] = useState<Record<string, number>>({});
   const [learnSteps, setLearnSteps] = useState<number[]>([]);
   const [eqScores, setEqScores] = useState<EqWizardScores>(() => emptyEqScores());
-  const [activeScenarioId, setActiveScenarioId] = useState<number>(SCENARIOS[0].id);
+  const [activeScenarioId, setActiveScenarioId] = useState<number>(() => assignedScenarios[0]?.id ?? SCENARIOS[0].id);
 
   // Mixer state
   const [channels, setChannels] = useState<ChannelSettings[]>(() => makeDefaultChannels(DEFAULT_SONG_ID));
@@ -468,7 +483,7 @@ export default function App() {
     if (tab === 'whatchanged') {
       if (currentSongId !== WHAT_CHANGED_SONG_ID) handleSelectSong(WHAT_CHANGED_SONG_ID);
     } else if (tab === 'match') {
-      const profile = REFERENCE_PROFILES.find(p => p.id === matchProfileId) || REFERENCE_PROFILES[0];
+      const profile = assignedReferences.find(p => p.id === matchProfileId) || assignedReferences[0] || REFERENCE_PROFILES[0];
       const saved = matchWorkRef.current[profile.id];
       if (profile.songId !== currentSongId) handleSelectSong(profile.songId);
       loadMixIntoConsole(saved || { channels: makeDefaultChannels(profile.songId), master: makeDefaultMaster() });
@@ -606,16 +621,16 @@ export default function App() {
             onSelect={handleSelectTab}
             progress={{
               scenarios: {
-                text: `${Object.values(scenariosCompleted).filter(p => p >= 100).length}/${SCENARIOS.length} solved`,
-                done: SCENARIOS.every(sc => (scenariosCompleted[sc.id] || 0) >= 100)
+                text: `${assignedScenarios.filter(sc => (scenariosCompleted[sc.id] || 0) >= 100).length}/${assignedScenarios.length} solved`,
+                done: assignedScenarios.every(sc => (scenariosCompleted[sc.id] || 0) >= 100)
               },
               whatchanged: {
                 text: whatChangedFinished ? `best ${whatChangedBest}/${WHAT_CHANGED_QUESTIONS}` : 'not tried',
                 done: whatChangedFinished
               },
               match: {
-                text: Object.keys(matchScores).length ? `${matchAverage(matchScores)}% avg match` : 'not tried',
-                done: REFERENCE_PROFILES.every(p => matchScores[p.id] !== undefined)
+                text: `${assignedReferences.filter(p => matchScores[p.id] !== undefined).length}/${assignedReferences.length} tried`,
+                done: assignedReferences.every(p => matchScores[p.id] !== undefined)
               },
               mymix: (() => {
                 const words = myMix?.explanation.trim() ? myMix.explanation.trim().split(/\s+/).length : 0;
@@ -666,6 +681,8 @@ export default function App() {
                 setScenariosCompleted(prev => ({ ...prev, [scId]: Math.max(prev[scId] || 0, score) }))
               }
               completedScenarios={scenariosCompleted}
+              scenarios={assignedScenarios}
+              initialScenarioId={activeScenarioId}
               onScenarioChange={setActiveScenarioId}
             />
             {renderConsoleBay("Fix it on the console")}
@@ -698,6 +715,7 @@ export default function App() {
               listening={matchListening}
               isPlaying={isPlaying}
               matchScores={matchScores}
+              profiles={assignedReferences}
               onStartProfile={openMatchProfile}
               onTryAgain={restartMatchProfile}
               onListen={handleMatchListen}
@@ -729,6 +747,7 @@ export default function App() {
         {activeTab === 'eqwizard' && (
           <EqWizard
             sections={visibleEqSections}
+            levelIndexes={eqLevelIndexes}
             assignmentTitle={isEverything(assignment) && !assignment.title ? '' : assignment.title || 'Your assignment'}
             scores={eqScores}
             onRecord={(section, level, pct) =>

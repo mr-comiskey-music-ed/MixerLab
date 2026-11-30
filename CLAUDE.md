@@ -33,10 +33,15 @@ intention and explaining their choices.
 - Challenges sub-tabs: Scenarios, What Changed?, Match the Mix, My Mix
   (more may come).
 - Teachers build an assignment link in Grade Report (`?a=` letters,
-  `?t=` title); nothing is stored. Assignable items: Learn (Mixer
-  Academy), each challenge type, and each EQ Wizard section separately.
-  Unassigned ones are hidden from students. Grade is an even split
-  across what's assigned (weighting may change later).
+  `?t=` title, optional `?l=` levels like `f1.2.3~s1.2`); nothing is
+  stored. Assignable items: Learn (Mixer Academy), each challenge type,
+  and each EQ Wizard section, and within them individual levels
+  (scenarios, Match references, EQ Wizard levels). Unassigned ones are
+  hidden from students. Grade is an even split across assigned parts
+  (weighting may change later).
+- Each part scores the average of the levels done; levels not done yet
+  don't count against it, the part shows "4/6 done" instead. Learn is
+  the share of its 11 steps finished (each step is recorded).
 - Scenarios: 10, easy ones first (panning, "show too loud"). Written
   around Card Game.
 - What Changed?: 8 questions, uses the Quack song. Its synth tracks
@@ -56,8 +61,11 @@ Three sections, each 6 levels x 8 questions:
   original/altered toggle. Levels 1-4 are 3-band, 5-6 are 5-band with
   vocabulary like Punch/Boom and Warmth/Mud.
 - Freq Tweak: match an example using the app's channel EQ (analog for
-  Q1-4, digital for Q5-8). Finishing a level earns 50%, the other 50%
-  is accuracy. Questions 7-8 change 2 bands.
+  Q1-4, digital for Q5-8). Questions 7-8 change 2 bands. Any moved knob
+  scores at least 20% on a question (so a minimal-effort level is 60%).
+- All three sections: finishing a level earns 50%, the other 50% is
+  accuracy. Question draws are balanced so levels are equally hard for
+  everyone (each answer equally often, values spread across the range).
 - Graphic EQs (10-band, 31-band) are on the mains only, in a fold-out
   panel; EQ Wizard reuses the same component.
 - Clips come from all six songs, Quack included. Free's Vox Dbl/Ad Lib
@@ -91,6 +99,9 @@ Three sections, each 6 levels x 8 questions:
 - Teacher batch grading parses codes (they start with `ML3`) out of a
   pasted whole Google Classroom page (names, returns, other text), like
   SynthLab.
+- The grading desk opens on a class grid (student rows, one coloured
+  cell per level, class average on top); a By Part table and a full
+  report per student (with a dropdown to jump between students) too.
 
 ## Design
 - Teal is dropped as an accent. Level-meter colors (green, yellow,
@@ -105,6 +116,10 @@ Three sections, each 6 levels x 8 questions:
 
 ## Wanted, not done yet
 - Merge the `touch-hold-to-grab` branch once tested on a touch device
+- Anonymous high score / average per Freq Tone ID level (approved as
+  the one exception to "no backend": aggregate numbers only, no names
+  or IDs; it's for fun and can be faked). Needs a Vercel KV/Upstash
+  store linked to the project first.
 
 ## Working style
 Start from the teaching goal, then shape features around it. Suggest

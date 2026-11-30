@@ -8,6 +8,9 @@ interface ScenarioChallengesProps {
   onApplyScenarioState: (setup: ScenarioItem['setupState']) => void;
   onRecordScenarioScore: (scenarioId: number, score: number) => void;
   completedScenarios: Record<number, number>;
+  /** The scenarios this assignment includes (default: all of them). */
+  scenarios?: ScenarioItem[];
+  initialScenarioId?: number;
   onScenarioChange?: (scenarioId: number) => void;
 }
 
@@ -199,22 +202,27 @@ export const ScenarioChallenges: React.FC<ScenarioChallengesProps> = ({
   onApplyScenarioState,
   onRecordScenarioScore,
   completedScenarios,
+  scenarios,
+  initialScenarioId,
   onScenarioChange
 }) => {
-  const [activeScenarioId, setActiveScenarioId] = useState<number>(SCENARIOS[0].id);
+  const list = scenarios && scenarios.length ? scenarios : SCENARIOS;
+  const [activeScenarioId, setActiveScenarioId] = useState<number>(() =>
+    list.some((s) => s.id === initialScenarioId) ? initialScenarioId! : list[0].id
+  );
   const [showHint, setShowHint] = useState(false);
   const [solved, setSolved] = useState<{ score: number; feedback: string } | null>(null);
   const prevPassedRef = useRef<boolean>(false);
   const recordScoreRef = useRef(onRecordScenarioScore);
   recordScoreRef.current = onRecordScenarioScore;
 
-  const currentScenario = SCENARIOS.find((s) => s.id === activeScenarioId) || SCENARIOS[0];
+  const currentScenario = list.find((s) => s.id === activeScenarioId) || list[0];
   const result = useMemo(() => currentScenario.targetValidation(channels, master), [channels, master, currentScenario]);
 
   // Start Scenario 1 in its broken state when the tab opens
   useEffect(() => {
     onScenarioChange?.(activeScenarioId);
-    if (!completedScenarios[SCENARIOS[0].id]) onApplyScenarioState(SCENARIOS[0].setupState);
+    if (!completedScenarios[currentScenario.id]) onApplyScenarioState(currentScenario.setupState);
   }, []);
 
   const handleLoadScenario = (sc: ScenarioItem) => {
@@ -226,8 +234,8 @@ export const ScenarioChallenges: React.FC<ScenarioChallengesProps> = ({
     onApplyScenarioState(sc.setupState);
   };
 
-  const idx = SCENARIOS.findIndex((s) => s.id === activeScenarioId);
-  const nextScenario = SCENARIOS[idx + 1];
+  const idx = list.findIndex((s) => s.id === activeScenarioId);
+  const nextScenario = list[idx + 1];
 
   // Feedback scenario: the vocal rings while the problem is unsolved
   useEffect(() => {
@@ -284,7 +292,7 @@ export const ScenarioChallenges: React.FC<ScenarioChallengesProps> = ({
 
       {/* Scenario picker */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-5 gap-1.5">
-        {SCENARIOS.map((sc, i) => {
+        {list.map((sc, i) => {
           const isCurrent = sc.id === activeScenarioId;
           const isSolved = (completedScenarios[sc.id] ?? 0) >= 100;
           return (
@@ -311,7 +319,7 @@ export const ScenarioChallenges: React.FC<ScenarioChallengesProps> = ({
       <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-5 flex flex-col gap-3">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <span className="font-mono text-[11px] font-bold text-meter-400">SCENARIO {idx + 1} OF {SCENARIOS.length}</span>
+            <span className="font-mono text-[11px] font-bold text-meter-400">SCENARIO {idx + 1} OF {list.length}</span>
             <h2 className="text-2xl font-bold text-zinc-100 leading-tight">{currentScenario.title}</h2>
           </div>
           <button
@@ -364,7 +372,7 @@ export const ScenarioChallenges: React.FC<ScenarioChallengesProps> = ({
                 NEXT SCENARIO →
               </button>
             ) : (
-              <span className="font-mono text-xs font-bold text-emerald-300">That's all {SCENARIOS.length}!</span>
+              <span className="font-mono text-xs font-bold text-emerald-300">That's all {list.length}!</span>
             )}
           </div>
         )}

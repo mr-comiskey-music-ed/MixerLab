@@ -7,6 +7,45 @@ import { FilterSpec } from '../../audio/eqWizardAudio';
 export const rand = (lo: number, hi: number) => lo + Math.random() * (hi - lo);
 export const logRand = (lo: number, hi: number) => Math.exp(rand(Math.log(lo), Math.log(hi)));
 export const pickOne = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
+export const shuffle = <T,>(arr: T[]): T[] => {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+};
+
+/*
+ * Fair draws: every student's 8 questions on a level should be about equally hard, so scores compare
+ * fairly. Instead of drawing each question independently (which can hand one student six Lows in a row),
+ * each answer comes up an even number of times and values are spread across their range.
+ */
+
+/** `count` picks from `options`, each used floor(count/n) or ceil(count/n) times, in random order. */
+export function balanced<T>(options: T[], count: number): T[] {
+  const out: T[] = [];
+  while (out.length + options.length <= count) out.push(...options);
+  out.push(...shuffle(options).slice(0, count - out.length));
+  return shuffle(out);
+}
+
+/** Reorder so the same key never comes twice in a row when that's possible. */
+export function spreadOut<T>(items: T[], key: (x: T) => string): T[] {
+  for (let tries = 0; tries < 50; tries++) {
+    const a = shuffle(items);
+    if (a.every((x, i) => i === 0 || key(x) !== key(a[i - 1]))) return a;
+  }
+  return items;
+}
+
+/** `count` values evenly spread from lo to hi (each from its own slice of the range), in random order. */
+export function stratified(lo: number, hi: number, count: number, log = false): number[] {
+  const f = log ? Math.log : (x: number) => x;
+  const inv = log ? Math.exp : (x: number) => x;
+  const [a, b] = [f(lo), f(hi)];
+  return shuffle(Array.from({ length: count }, (_, k) => inv(a + ((k + Math.random()) / count) * (b - a))));
+}
 
 /** Answer-box colors (rgb triplets). */
 export const COLORS = {
@@ -47,7 +86,7 @@ export const FREQ_ID_LEVELS: FreqIdLevel[] = [
     title: 'Full Spectrum',
     blurb: 'Is the tone Low, Mid or High?',
     kind: 'regions',
-    headphones: false,
+    headphones: true, // the Low answers go down to 55 Hz, which Chromebook speakers can't play
     regions: [
       { id: 'low', label: 'Low', sub: 'under 250 Hz', from: 0, to: 10, tone: [55, 220], color: COLORS.low },
       { id: 'mid', label: 'Mid', sub: '250 Hz – 4 kHz', from: 11, to: 22, tone: [300, 3500], color: COLORS.mid },
@@ -114,23 +153,27 @@ export interface FreqIdQuestion {
 }
 
 export function makeFreqIdQuestions(level: FreqIdLevel, count: number): FreqIdQuestion[] {
-  const qs: FreqIdQuestion[] = [];
-  let last = '';
-  while (qs.length < count) {
-    if (level.kind === 'regions') {
-      const r = pickOne(level.regions!);
-      if (r.id === last && Math.random() < 0.6) continue; // fewer repeats in a row
-      last = r.id;
-      qs.push({ freq: Math.round(logRand(r.tone[0], r.tone[1])), answer: r.id });
-    } else {
-      const [lo, hi] = level.toneBands!;
-      const idx = lo + Math.floor(Math.random() * (hi - lo + 1));
-      if (String(idx) === last) continue;
-      last = String(idx);
-      qs.push({ freq: level.bands![idx], answer: String(idx) });
-    }
+  if (level.kind === 'regions') {
+    // Each region equally often; within a region, its tones spread from the bottom to the top of its range
+    const regions = level.regions!;
+    const plan = balanced(regions, count);
+    const tones = new Map(regions.map((r) => [r.id, stratified(r.tone[0], r.tone[1], plan.filter((x) => x === r).length, true)]));
+    const qs = plan.map((r) => ({ freq: Math.round(tones.get(r.id)!.pop()!), answer: r.id }));
+    return spreadOut(qs, (q) => q.answer);
   }
-  return qs;
+  // Band levels: split the band range into `count` equal stretches and take one band from each,
+  // so every student hears lows, mids and highs in the same proportions
+  const [lo, hi] = level.toneBands!;
+  const span = hi - lo + 1;
+  const picks: number[] = [];
+  for (let k = 0; k < count; k++) {
+    const from = lo + Math.floor((k * span) / count);
+    const to = lo + Math.floor(((k + 1) * span) / count) - 1;
+    const choices = [];
+    for (let i = from; i <= Math.max(from, to); i++) if (!picks.includes(i)) choices.push(i);
+    picks.push(choices.length ? pickOne(choices) : from);
+  }
+  return shuffle(picks).map((idx) => ({ freq: level.bands![idx], answer: String(idx) }));
 }
 
 /** Band levels: exact = 100, one band off = 66, two off = 33. */
@@ -197,17 +240,28 @@ export function freqBandChange(level: FreqBandLevel, q: FreqBandQuestion): Filte
 }
 
 export function makeFreqBandQuestions(level: FreqBandLevel, count: number, songIds: string[]): FreqBandQuestion[] {
-  const qs: FreqBandQuestion[] = [];
-  let lastKey = '';
-  for (let i = 0; qs.length < count; i++) {
-    const band = pickOne(level.bands);
-    const dir: 'boost' | 'cut' = level.cutsToo && Math.random() < 0.5 ? 'cut' : 'boost';
-    const key = `${band.id}${dir}`;
-    if (key === lastKey) continue;
-    lastKey = key;
-    qs.push({ bandId: band.id, dir, songId: songIds[qs.length % songIds.length] });
+  // Each band equally often. When cuts are possible, half the questions are boosts and half are cuts,
+  // alternated within each band so no band is always a cut.
+  const bands = balanced(level.bands, count);
+  const firstDir = new Map(level.bands.map((b) => [b.id, Math.random() < 0.5 ? 'boost' : 'cut'] as const));
+  const seen = new Map<string, number>();
+  const plan = bands.map((b) => {
+    const n = seen.get(b.id) ?? 0;
+    seen.set(b.id, n + 1);
+    const first = firstDir.get(b.id)!;
+    const dir: 'boost' | 'cut' = !level.cutsToo ? 'boost' : n % 2 === 0 ? first : first === 'boost' ? 'cut' : 'boost';
+    return { bandId: b.id, dir };
+  });
+  // Even up boosts and cuts overall (bands that came up an odd number of times can tip it)
+  if (level.cutsToo) {
+    const want = Math.floor(count / 2);
+    for (const extra of shuffle(plan)) {
+      const boosts = plan.filter((x) => x.dir === 'boost').length;
+      if (boosts > want + (count % 2) && extra.dir === 'boost') extra.dir = 'cut';
+      else if (boosts < want && extra.dir === 'cut') extra.dir = 'boost';
+    }
   }
-  return qs;
+  return spreadOut(plan, (x) => x.bandId).map((x, i) => ({ ...x, songId: songIds[i % songIds.length] }));
 }
 
 /* ------------------------------------------------------------------ */
@@ -249,6 +303,29 @@ export interface TweakQuestion {
   multi: boolean;          // two bands changed (questions 7-8)
 }
 
+/** What a level's 8 questions will change, decided up front so every student gets an even spread. */
+export interface TweakPlanItem {
+  band: TweakBand;  // the band to change (questions 7-8 add a second one)
+  sizes: number[];  // signed dB for the first (and second) band
+}
+
+/**
+ * Questions 1-6: each of the level's bands equally often. Every question's change size comes from its own
+ * slice of the level's range (so nobody gets all tiny or all huge changes), and half are cuts, half boosts.
+ */
+export function makeTweakPlan(level: FreqTweakLevel, count: number): TweakPlanItem[] {
+  const levelBands = (['low', 'mid', 'high'] as TweakBand[]).filter((b) => level.active.includes(b));
+  const singles = spreadOut(balanced(levelBands, Math.min(6, count)), (b) => b);
+  const extra = balanced(levelBands, count - singles.length);
+  const bands = [...singles, ...extra];
+  const half = (x: number) => Math.round(x * 2) / 2;
+  const first = stratified(level.range[0], level.range[1], count);
+  const second = stratified(level.range[0], level.range[1], count);
+  const signs = balanced([1, -1], count);
+  const signs2 = balanced([1, -1], count);
+  return bands.map((band, i) => ({ band, sizes: [half(first[i]) * signs[i], half(second[i]) * signs2[i]] }));
+}
+
 /** Most bands (HIGH / MID / LOW) a multi-change question can knock out of shape. */
 const MAX_MULTI_BANDS = 2;
 
@@ -261,30 +338,31 @@ export function makeTweakQuestion(
   level: FreqTweakLevel,
   qIndex: number,
   canUse: (b: TweakBand) => boolean,
-  freqRange: [number, number]
+  freqRange: [number, number],
+  plan?: TweakPlanItem
 ): TweakQuestion {
   const levelBands = (['low', 'mid', 'high'] as TweakBand[]).filter((b) => level.active.includes(b));
   const usable = levelBands.filter(canUse);
   const pool = usable.length ? usable : levelBands;
   const wantMulti = qIndex >= 6 && pool.length > 1;
-  let bands: TweakBand[];
-  if (wantMulti) {
-    const shuffled = [...pool].sort(() => Math.random() - 0.5);
-    bands = shuffled.slice(0, MAX_MULTI_BANDS);
-  } else {
-    bands = [pickOne(pool)];
-  }
+  // Start from the planned band when this instrument can show it off
+  const lead = plan && pool.includes(plan.band) ? plan.band : pickOne(pool);
+  const bands: TweakBand[] = wantMulti ? [lead, ...shuffle(pool.filter((b) => b !== lead))].slice(0, MAX_MULTI_BANDS) : [lead];
   const size = () => Math.round(rand(level.range[0], level.range[1]) * 2) / 2 * (Math.random() < 0.5 ? -1 : 1);
   const fix: TweakSettings = { ...FLAT_TWEAK };
-  for (const b of bands) fix[b] = size();
+  bands.forEach((b, i) => (fix[b] = plan?.sizes[i] ?? size()));
   if (bands.includes('mid') && level.active.includes('freq')) {
     fix.freq = Math.round(logRand(freqRange[0], freqRange[1]) / 25) * 25;
   }
   return { bands, fix, multi: bands.length > 1 };
 }
 
-/** Lowest score for a question where the student actually tried something (moved a gain knob). */
-export const TWEAK_SCORE_FLOOR = 50;
+/**
+ * Lowest score for a question where the student actually tried something (moved a gain knob).
+ * With the 50% for finishing, turning one knob anywhere on every question gives a 60% level;
+ * real accuracy scales it up from there. Leaving every knob flat scores 0 (a 50% level).
+ */
+export const TWEAK_SCORE_FLOOR = 20;
 
 /** Score one question: gains within 0.5 dB = 100%, fading to 0 at 6 dB off;
  *  MID FREQ within 1/6 octave = 100%, fading to 0 at one octave off.

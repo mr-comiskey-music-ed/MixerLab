@@ -170,12 +170,13 @@ export const GraphicEQ: React.FC<GraphicEQProps> = ({
         })}
       </div>
 
-      {/* Band labels */}
+      {/* Band labels. With many bands, narrow screens show only every third (the octave bands: 31, 63, 125 … 16k)
+          so the numbers don't run into each other; wide screens show them all. */}
       <div className="relative w-full h-4 mt-1">
         {bands.map((f, i) => (
           <span
             key={f}
-            className="absolute text-center text-[8px] sm:text-[9px] font-mono text-zinc-500"
+            className={`absolute text-center text-[8px] sm:text-[9px] font-mono text-zinc-500 ${bands.length > 12 && i % 3 !== 2 ? 'hidden lg:block' : ''}`}
             style={{ left: `${i * colW}%`, width: `${colW}%`, opacity: dimOutside && (i < dimOutside[0] || i > dimOutside[1]) ? 0.3 : 1 }}
           >
             {formatHz(f)}

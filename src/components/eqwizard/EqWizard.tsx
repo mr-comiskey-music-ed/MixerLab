@@ -8,6 +8,7 @@ import { FreqTweak } from './FreqTweak';
 
 interface EqWizardProps {
   sections: EqSectionId[];          // only the assigned sections are shown
+  levelIndexes?: Record<EqSectionId, number[]>; // only the assigned levels are shown (0-based; default all)
   assignmentTitle: string;
   scores: EqWizardScores;
   onRecord: (section: EqSectionId, level: number, pct: number) => void;
@@ -26,7 +27,7 @@ const INTRO: Record<EqSectionId, string> = {
 };
 
 /** EQ Wizard: frequency ear training in three sections of six levels each. */
-export const EqWizard: React.FC<EqWizardProps> = ({ sections, assignmentTitle, scores, onRecord }) => {
+export const EqWizard: React.FC<EqWizardProps> = ({ sections, levelIndexes, assignmentTitle, scores, onRecord }) => {
   const visible = EQ_SECTIONS.filter((s) => sections.includes(s.id));
   const [section, setSection] = useState<EqSectionId>(visible[0]?.id ?? 'freqid');
   const [level, setLevel] = useState<number | null>(null);
@@ -34,8 +35,17 @@ export const EqWizard: React.FC<EqWizardProps> = ({ sections, assignmentTitle, s
   // Stop any EQ Wizard audio when leaving the tab
   useEffect(() => () => eqWizardPlayer.stopAll(), []);
 
-  const avg = (id: EqSectionId) => Math.round(scores[id].reduce((a, x) => a + Math.max(0, x), 0) / EQ_LEVELS);
-  const tried = (id: EqSectionId) => scores[id].filter((x) => x >= 0).length;
+  const levelsOf = (id: EqSectionId) => {
+    const picked = levelIndexes?.[id];
+    return picked && picked.length ? picked : Array.from({ length: EQ_LEVELS }, (_, i) => i);
+  };
+  // Same rule as the grade: the average of the levels done; levels not done yet don't count against you
+  const doneScores = (id: EqSectionId) => levelsOf(id).map((i) => scores[id][i]).filter((x) => x >= 0);
+  const tried = (id: EqSectionId) => doneScores(id).length;
+  const avg = (id: EqSectionId) => {
+    const d = doneScores(id);
+    return d.length ? Math.round(d.reduce((a, x) => a + x, 0) / d.length) : 0;
+  };
 
   if (level !== null) {
     const common = {
@@ -74,8 +84,8 @@ export const EqWizard: React.FC<EqWizardProps> = ({ sections, assignmentTitle, s
           >
             <div className="flex items-center justify-between gap-2">
               <span className={`font-display text-[15px] font-bold tracking-wider ${section === s.id ? 'text-orange-300' : 'text-zinc-200'}`}>{s.label}</span>
-              <span className={`text-[10px] font-mono font-bold ${tried(s.id) === EQ_LEVELS ? 'text-emerald-400' : 'text-zinc-500'}`}>
-                {tried(s.id) ? `${avg(s.id)}% · ${tried(s.id)}/${EQ_LEVELS}` : 'not tried'}
+              <span className={`text-[10px] font-mono font-bold ${tried(s.id) === levelsOf(s.id).length ? 'text-emerald-400' : 'text-zinc-500'}`}>
+                {tried(s.id) ? `${avg(s.id)}% · ${tried(s.id)}/${levelsOf(s.id).length} done` : 'not tried'}
               </span>
             </div>
             <span className="block text-[11px] text-zinc-500 mt-0.5">{s.blurb}</span>
@@ -87,10 +97,12 @@ export const EqWizard: React.FC<EqWizardProps> = ({ sections, assignmentTitle, s
         <div>
           <span className="text-xs font-mono font-bold text-orange-400 uppercase">EQ WIZARD</span>
           <h2 className="text-2xl font-bold text-zinc-100">{EQ_SECTIONS.find((s) => s.id === section)?.label}</h2>
-          <p className="text-sm text-zinc-400 mt-1">{INTRO[section]} 8 questions per level, no timer. Your best score on each level counts.</p>
+          <p className="text-sm text-zinc-400 mt-1">{INTRO[section]} 8 questions per level, no timer. Your best score on each level counts.
+            {levelsOf(section).length < EQ_LEVELS && ` Your assignment uses ${levelsOf(section).length} of the ${EQ_LEVELS} levels.`}</p>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           {LEVEL_INFO[section].map((l, i) => {
+            if (!levelsOf(section).includes(i)) return null;
             const best = scores[section][i];
             return (
               <button

@@ -52,7 +52,6 @@ export function levelCatalog(item: AssignmentItem): LevelDef[] {
   }
 }
 
-const letterOf = (item: AssignmentItem) => ASSIGNMENT_ITEMS.find((i) => i.id === item)!.letter;
 
 /** The levels of `item` this assignment counts (all of them unless the teacher narrowed it). */
 export function assignedLevels(a: Assignment, item: AssignmentItem): LevelDef[] {

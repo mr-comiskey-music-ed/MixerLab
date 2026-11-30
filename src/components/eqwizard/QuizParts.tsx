@@ -161,3 +161,13 @@ export const ABSwitch: React.FC<{
     </div>
   </div>
 );
+
+/** Shown when the EQ Wizard audio couldn't be downloaded (school Wi-Fi drops, a blocked request…). */
+export const LoadError: React.FC<{ onRetry: () => void }> = ({ onRetry }) => (
+  <div className="flex flex-col items-center gap-3 py-8 text-center">
+    <span className="text-sm text-amber-300">The audio for this question didn't download. Check your internet connection.</span>
+    <button onClick={onRetry} className="px-5 py-2 rounded-lg bg-zinc-100 text-zinc-950 hover:bg-white font-bold text-sm">
+      Try again
+    </button>
+  </div>
+);

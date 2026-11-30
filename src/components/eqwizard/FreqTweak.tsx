@@ -6,10 +6,10 @@ import { TWEAK_LOW_HZ, TWEAK_HIGH_HZ, fmtCornerHz } from '../../audio/eqCorners'
 import { StemClip, loadClipLibrary, getClipBuffer } from '../../audio/clipLibrary';
 import { Knob } from '../Knob';
 import {
-  FREQ_TWEAK_LEVELS, FreqTweakLevel, TweakBand, TweakKnob, TweakQuestion, TweakSettings, FLAT_TWEAK,
-  makeTweakQuestion, tweakScore, levelPct
+  FREQ_TWEAK_LEVELS, FreqTweakLevel, TweakBand, TweakKnob, TweakQuestion, TweakSettings, FLAT_TWEAK, TweakPlanItem,
+  makeTweakQuestion, makeTweakPlan, tweakScore, levelPct
 } from './levels';
-import { QuizHeader, LevelResults, ABSwitch, useHotkeys, KeyHint } from './QuizParts';
+import { QuizHeader, LevelResults, ABSwitch, useHotkeys, KeyHint, LoadError } from './QuizParts';
 
 interface Props {
   levelIndex: number;
@@ -31,19 +31,26 @@ interface Round {
   question: TweakQuestion;
 }
 
+/** Card Game's acoustic guitar stem picked up a lot of the singer, so it can sound mislabeled. */
+const hasVocalBleed = (stem: StemClip) => stem.songId === 'song1' && stem.stemName === 'A Guit';
+
 const samePart = (a?: StemClip, b?: StemClip) => !!a && !!b && a.songId === b.songId && a.stemIndex === b.stemIndex;
 
-function makeRound(level: FreqTweakLevel, qIndex: number, stems: StemClip[], recent: StemClip[]): Round | null {
+function makeRound(level: FreqTweakLevel, qIndex: number, stems: StemClip[], recent: StemClip[], plan?: TweakPlanItem): Round | null {
   const levelBands = (['low', 'mid', 'high'] as TweakBand[]).filter((b) => level.active.includes(b));
   const needMulti = qIndex >= 6 && levelBands.length > 1;
   const shuffled = [...stems].sort(() => Math.random() - 0.5);
   // Prefer instruments not heard in the last few questions, and never the exact same clip twice in a row
   const isRecent = (s: StemClip) => recent.some((r) => samePart(r, s));
   const ordered = [...shuffled.filter((s) => !isRecent(s)), ...shuffled.filter((s) => isRecent(s) && s.file !== recent[recent.length - 1]?.file)];
-  for (const stem of ordered) {
+  const fits = (stem: StemClip) => {
     const usable = levelBands.filter(canUseFor(stem));
-    if (usable.length === 0 || (needMulti && usable.length < 2)) continue;
-    const question = makeTweakQuestion(level, qIndex, canUseFor(stem), freqRangeFor(stem));
+    return usable.length > 0 && !(needMulti && usable.length < 2);
+  };
+  // Prefer an instrument that can show off the planned band, so the plan's even spread survives
+  const best = ordered.filter((s) => fits(s) && (!plan || canUseFor(s)(plan.band)));
+  for (const stem of [...best, ...ordered.filter(fits)]) {
+    const question = makeTweakQuestion(level, qIndex, canUseFor(stem), freqRangeFor(stem), plan);
     if (!level.active.includes('freq')) question.fix.freq = FIXED_MID_FREQ;
     return { stem, question };
   }
@@ -67,15 +74,28 @@ export const FreqTweak: React.FC<Props> = ({ levelIndex, best, onDone, onQuit })
   const [round, setRound] = useState<Round | null>(null);
   const [rounds, setRounds] = useState<Round[]>([]);
   const [knobs, setKnobs] = useState<TweakSettings>({ ...FLAT_TWEAK });
+  const [plan, setPlan] = useState(() => makeTweakPlan(level, EQ_QUESTIONS));
   const [scores, setScores] = useState<(number | null)[]>(() => Array(EQ_QUESTIONS).fill(null));
   const [answers, setAnswers] = useState<(TweakSettings | null)[]>(() => Array(EQ_QUESTIONS).fill(null));
   const [which, setWhich] = useState<'A' | 'B'>('B');
   const [finished, setFinished] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [, force] = useState(0);
+
+  const loadStems = () => {
+    setLoadError(false);
+    setStems(null);
+    loadClipLibrary()
+      .then((lib) => setStems(lib.stems))
+      .catch(() => {
+        setStems([]);
+        setLoadError(true);
+      });
+  };
 
   useEffect(() => {
     eqWizardPlayer.onChange = () => force((n) => n + 1);
-    loadClipLibrary().then((lib) => setStems(lib.stems)).catch(() => setStems([]));
+    loadStems();
     return () => {
       eqWizardPlayer.stopAll();
       eqWizardPlayer.onChange = undefined;
@@ -86,7 +106,7 @@ export const FreqTweak: React.FC<Props> = ({ levelIndex, best, onDone, onQuit })
   useEffect(() => {
     if (!stems || finished) return;
     eqWizardPlayer.stopAll();
-    const r = makeRound(level, qIndex, stems, rounds.slice(Math.max(0, qIndex - 3), qIndex).map((x) => x.stem));
+    const r = makeRound(level, qIndex, stems, rounds.slice(Math.max(0, qIndex - 3), qIndex).map((x) => x.stem), plan[qIndex]);
     if (r) getClipBuffer(r.stem.file).catch(() => {}); // start downloading right away
     setRound(r);
     setRounds((prev) => {
@@ -108,7 +128,10 @@ export const FreqTweak: React.FC<Props> = ({ levelIndex, best, onDone, onQuit })
     eqWizardPlayer.updateStudent(studentSpecs(next));
   };
 
-  const play = () => round && eqWizardPlayer.playClip(round.stem, changeSpecs(round.question.fix), studentSpecs(knobs));
+  const play = () => {
+    if (!round) return;
+    eqWizardPlayer.playClip(round.stem, changeSpecs(round.question.fix), studentSpecs(knobs)).catch(() => setLoadError(true));
+  };
   const flip = (w: 'A' | 'B') => {
     setWhich(w);
     eqWizardPlayer.setWhich(w);
@@ -146,6 +169,7 @@ export const FreqTweak: React.FC<Props> = ({ levelIndex, best, onDone, onQuit })
     setScores(Array(EQ_QUESTIONS).fill(null));
     setAnswers(Array(EQ_QUESTIONS).fill(null));
     setRounds([]);
+    setPlan(makeTweakPlan(level, EQ_QUESTIONS));
     setQIndex(0);
     setFinished(false);
   };
@@ -176,7 +200,9 @@ export const FreqTweak: React.FC<Props> = ({ levelIndex, best, onDone, onQuit })
   return (
     <div className="w-full max-w-5xl mx-auto bg-zinc-900 border border-zinc-800 rounded-2xl p-4 sm:p-6 flex flex-col gap-4">
       <QuizHeader section="Freq Tweak" title={level.title} qIndex={qIndex} results={scores} onQuit={onQuit} />
-      {!stems || !round ? (
+      {loadError || (stems && !round) ? (
+        <LoadError onRetry={loadStems} />
+      ) : !stems || !round ? (
         <div className="text-sm font-mono text-zinc-400 py-10 text-center">Loading the instruments…</div>
       ) : (
         <>
@@ -185,6 +211,12 @@ export const FreqTweak: React.FC<Props> = ({ levelIndex, best, onDone, onQuit })
             knocked out of shape. Turn the knobs until <strong className="text-orange-300">YOURS</strong> sounds like the{' '}
             <strong className="text-sky-300">TARGET</strong>, then submit.
           </p>
+          {hasVocalBleed(round.stem) && (
+            <p className="text-xs text-zinc-400 -mt-2">
+              Heads up: this acoustic guitar was recorded with the singer nearby, so you'll hear a lot of vocal in it too.
+              That's mic bleed, not a mislabeled track.
+            </p>
+          )}
 
           <ABSwitch
             which={which}

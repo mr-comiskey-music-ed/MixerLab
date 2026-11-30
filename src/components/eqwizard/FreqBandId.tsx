@@ -6,7 +6,7 @@ import { Clip, loadClipLibrary, pickMixClip, getClipBuffer, songTitle } from '..
 import { BUILTIN_SONGS } from '../../audio/songs';
 import { GraphicEQ, GeqOverlay } from '../GraphicEQ';
 import { FREQ_BAND_LEVELS, freqBandChange, makeFreqBandQuestions, levelPct } from './levels';
-import { QuizHeader, LevelResults, ABSwitch, useHotkeys, KeyHint } from './QuizParts';
+import { QuizHeader, LevelResults, ABSwitch, useHotkeys, KeyHint, LoadError } from './QuizParts';
 
 interface Props {
   levelIndex: number;
@@ -28,6 +28,8 @@ export const FreqBandId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit }
   const [clip, setClip] = useState<Clip | null>(null);
   const [which, setWhich] = useState<'A' | 'B'>('A');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [attempt, setAttempt] = useState(0); // bump to retry a failed download
   const usedClips = useRef<Clip[]>([]);
   const [, force] = useState(0);
 
@@ -45,6 +47,7 @@ export const FreqBandId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit }
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
+    setLoadError(false);
     eqWizardPlayer.stopAll();
     loadClipLibrary()
       .then(async (lib) => {
@@ -60,11 +63,15 @@ export const FreqBandId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit }
         eqWizardPlayer.which = 'A';
         setLoading(false);
       })
-      .catch(() => !cancelled && setLoading(false));
+      .catch(() => {
+        if (cancelled) return;
+        setLoading(false);
+        setLoadError(true);
+      });
     return () => {
       cancelled = true;
     };
-  }, [q]);
+  }, [q, attempt]);
 
   const picked = picks[qIndex];
   const answerId = `${q.bandId}:${q.dir}`;
@@ -84,7 +91,10 @@ export const FreqBandId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit }
   const describe = (bandId: string, dir: string) =>
     `${level.bands.find((b) => b.id === bandId)?.label} ${level.cutsToo ? (dir === 'boost' ? 'boost' : 'cut') : 'boost'}`;
 
-  const play = () => clip && eqWizardPlayer.playClip(clip, freqBandChange(level, q), [], LOOP_FADE_SECONDS);
+  const play = () => {
+    if (!clip) return;
+    eqWizardPlayer.playClip(clip, freqBandChange(level, q), [], LOOP_FADE_SECONDS).catch(() => setLoadError(true));
+  };
   const flip = (w: 'A' | 'B') => {
     setWhich(w);
     eqWizardPlayer.setWhich(w);
@@ -167,6 +177,7 @@ export const FreqBandId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit }
         <span className="text-zinc-500">· {song?.title}, full mix</span>
       </p>
 
+      {(loadError || (!loading && !clip)) && <LoadError onRetry={() => setAttempt((n) => n + 1)} />}
       <ABSwitch
         which={which}
         labels={['ORIGINAL', 'CHANGED']}

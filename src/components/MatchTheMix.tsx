@@ -82,6 +82,8 @@ interface MatchTheMixProps {
   listening: 'A' | 'B';
   isPlaying: boolean;
   matchScores: Record<string, number>;
+  /** The references this assignment includes (default: all of them). */
+  profiles?: ReferenceProfile[];
   onStartProfile: (profile: ReferenceProfile) => void;
   onListen: (which: 'A' | 'B') => void;
   onPlay: () => void;
@@ -109,6 +111,7 @@ export const MatchTheMix: React.FC<MatchTheMixProps> = ({
   listening,
   isPlaying,
   matchScores,
+  profiles,
   onStartProfile,
   onListen,
   onPlay,
@@ -121,7 +124,8 @@ export const MatchTheMix: React.FC<MatchTheMixProps> = ({
     breakdown: { name: string; score: number; notes: string[] }[];
   } | null>(null);
 
-  const currentProfile = REFERENCE_PROFILES.find((p) => p.id === activeProfileId) || REFERENCE_PROFILES[0];
+  const list = profiles && profiles.length ? profiles : REFERENCE_PROFILES;
+  const currentProfile = list.find((p) => p.id === activeProfileId) || list[0];
   const song = BUILTIN_SONGS.find((s) => s.id === currentProfile.songId);
 
   const [needsMoves, setNeedsMoves] = useState(false);
@@ -197,7 +201,7 @@ export const MatchTheMix: React.FC<MatchTheMixProps> = ({
 
         {/* Reference picker */}
         <div className="flex flex-wrap items-center gap-2">
-          {REFERENCE_PROFILES.map((p) => (
+          {list.map((p) => (
             <button
               key={p.id}
               onClick={() => {
