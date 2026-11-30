@@ -30,8 +30,9 @@ interface LearnMixerProps {
   onPlay: () => void;
   onPause: () => void;
   onGoToConsole?: () => void;
-  onCompleteLearn?: () => void;
-  learnCompleted?: boolean;
+  /** Steps finished so far (1-based). Kept by the app so progress survives leaving the tab and reaches the grade report. */
+  completedLearnSteps?: number[];
+  onStepComplete?: (step: number) => void;
 }
 
 // Generate pink or white noise buffer for frequency/filter learning
@@ -87,12 +88,18 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
   onPlay,
   onPause,
   onGoToConsole,
-  onCompleteLearn,
-  learnCompleted
+  completedLearnSteps = [],
+  onStepComplete
 }) => {
-  const [currentStep, setCurrentStep] = useState<number>(1);
+  // Pick up where the student left off: the first step not finished yet
+  const [currentStep, setCurrentStep] = useState<number>(() => {
+    for (let n = 1; n <= 11; n++) if (!completedLearnSteps.includes(n)) return n;
+    return 11;
+  });
   const [activeAudioSource, setActiveAudioSource] = useState<'white_noise' | 'pink_noise' | 'song'>('white_noise');
-  const [completedSteps, setCompletedSteps] = useState<Record<number, boolean>>({});
+  const [completedSteps, setCompletedSteps] = useState<Record<number, boolean>>(() =>
+    Object.fromEntries(completedLearnSteps.map((n) => [n, true]))
+  );
   const [step9View, setStep9View] = useState<'analog' | 'digital'>('digital');
   const [step9EqInteracted, setStep9EqInteracted] = useState<boolean>(false);
   const [compReachedSolid, setCompReachedSolid] = useState<boolean>(false);
@@ -201,14 +208,12 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
 
   const markStepComplete = (stepNum: number) => {
     setCompletedSteps(prev => ({ ...prev, [stepNum]: true }));
+    onStepComplete?.(stepNum);
   };
 
   const handleNext = () => {
     if (!isCurrentStepCompleted) return;
     markStepComplete(currentStep);
-    if (currentStep === 11 && onCompleteLearn) {
-      onCompleteLearn();
-    }
     if (currentStep < 11) {
       setCurrentStep(currentStep + 1);
     } else if (currentStep === 11 && onGoToConsole) {
@@ -1029,7 +1034,6 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
               onClick={() => {
                 onOpenFlow(ch.id, ch.name);
                 markStepComplete(11);
-                if (onCompleteLearn) onCompleteLearn();
               }}
               className="self-start px-4 py-2 rounded bg-meter-500 hover:bg-meter-400 text-zinc-950 font-mono font-extrabold text-xs transition-colors"
             >

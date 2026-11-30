@@ -1,4 +1,4 @@
-import { ChannelSettings, MasterSettings, MyMix, EqWizardScores, EQ_LEVELS, emptyEqScores } from '../types/audio';
+import { ChannelSettings, MasterSettings, MyMix, EqWizardScores, EQ_LEVELS, LEARN_STEPS, emptyEqScores } from '../types/audio';
 import { BUILTIN_SONGS } from '../audio/songs';
 import { CHANNEL_DEFAULTS, makeDefaultChannels, makeDefaultMaster } from './mixDefaults';
 
@@ -13,7 +13,7 @@ export interface WorkSnapshot {
   whatChangedBest: number;
   whatChangedFinished: boolean;
   matchScores: Record<string, number>;
-  learnCompleted: boolean;
+  learnSteps: number[]; // Mixer Academy steps finished (1-based)
   eqScores: EqWizardScores;
   myMix: MyMix | null;
 }
@@ -89,12 +89,19 @@ function cleanSnapshot(raw: unknown): WorkSnapshot | null {
   if (isObj(raw.matchScores)) {
     for (const [k, v] of Object.entries(raw.matchScores)) matchScores[k] = clampNum(v, 0, 100, 0);
   }
+  // Saves from before steps were tracked only knew "all done"
+  let learnSteps: number[] = [];
+  if (Array.isArray(raw.learnSteps)) {
+    learnSteps = [...new Set(raw.learnSteps.filter((n): n is number => Number.isInteger(n) && n >= 1 && n <= LEARN_STEPS))];
+  } else if (raw.learnCompleted === true) {
+    learnSteps = Array.from({ length: LEARN_STEPS }, (_, i) => i + 1);
+  }
   return {
     scenarios,
     whatChangedBest: clampNum(raw.whatChangedBest, 0, 100, 0),
     whatChangedFinished: raw.whatChangedFinished === true,
     matchScores,
-    learnCompleted: raw.learnCompleted === true,
+    learnSteps,
     eqScores: cleanEqScores(raw.eqScores),
     myMix: cleanMyMix(raw.myMix)
   };
@@ -104,7 +111,7 @@ function cleanSnapshot(raw: unknown): WorkSnapshot | null {
 /** Used so an empty, brand-new session never overwrites a good save. */
 export function hasWork(s: WorkSnapshot): boolean {
   if (Object.keys(s.scenarios).length || Object.keys(s.matchScores).length) return true;
-  if (s.whatChangedFinished || s.whatChangedBest > 0 || s.learnCompleted) return true;
+  if (s.whatChangedFinished || s.whatChangedBest > 0 || s.learnSteps.length > 0) return true;
   if (Object.values(s.eqScores).some(levels => levels.some(v => v >= 0))) return true;
   if (s.myMix) {
     if (s.myMix.explanation.trim()) return true;

@@ -109,11 +109,13 @@ export interface StudentSubmission {
     whatChanged: number;               // best correct answers out of 8 (What Changed? drill)
     matchScores: Record<string, number>; // reference id -> best % match
     learnCompleted: boolean;
+    learnSteps?: number[];             // Mixer Academy steps finished (1-based); absent in older codes
     totalPercentage: number;
     eqWizard?: EqWizardScores;
   };
   myMix?: MyMix;
-  assignment?: { letters: string; title: string }; // which challenges this code was graded against
+  // which challenges (and, optionally, which levels of them) this code was graded against
+  assignment?: { letters: string; title: string; levels?: string };
   legacy?: boolean; // decoded from an older (pre-compression) code
 }
 
@@ -126,6 +128,8 @@ export const EQ_SECTIONS: { id: EqSectionId; label: string; blurb: string }[] = 
   { id: 'freqtweak', label: 'FREQ TWEAK', blurb: 'Turn the EQ knobs to fix a sound' }
 ];
 export const EQ_LEVELS = 6;
+/** Mixer Academy (Learn) has this many steps. */
+export const LEARN_STEPS = 11;
 export const EQ_QUESTIONS = 8;
 export const emptyEqScores = (): EqWizardScores => ({
   freqid: Array(EQ_LEVELS).fill(-1),

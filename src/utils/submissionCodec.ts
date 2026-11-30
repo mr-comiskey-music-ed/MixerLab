@@ -1,4 +1,4 @@
-import { ChannelSettings, MasterSettings, MyMix, StudentSubmission, EqWizardScores, EQ_LEVELS, emptyEqScores } from '../types/audio';
+import { ChannelSettings, MasterSettings, MyMix, StudentSubmission, EqWizardScores, EQ_LEVELS, LEARN_STEPS, emptyEqScores } from '../types/audio';
 import { CHANNEL_DEFAULTS, MASTER_DEFAULTS, makeDefaultChannels } from './mixDefaults';
 import { DEFAULT_SONG_ID } from '../audio/songs';
 
@@ -92,7 +92,9 @@ export function packSubmission(sub: StudentSubmission): Record<string, unknown> 
   if (Object.keys(sub.scores.scenarios).length) out.s = sub.scores.scenarios;
   if (sub.scores.whatChanged) out.w = sub.scores.whatChanged;
   if (Object.keys(sub.scores.matchScores).length) out.m = sub.scores.matchScores;
-  if (sub.scores.learnCompleted) out.l = 1;
+  // Learn: the list of finished steps. (Older codes wrote 1 for "all done".)
+  if (sub.scores.learnSteps?.length) out.l = sub.scores.learnSteps;
+  else if (sub.scores.learnCompleted) out.l = 1;
   const eq = sub.scores.eqWizard;
   if (eq) {
     // EQ Wizard best scores per level; -1 (not tried) travels as -1
@@ -105,6 +107,7 @@ export function packSubmission(sub: StudentSubmission): Record<string, unknown> 
   if (sub.assignment) {
     out.a = sub.assignment.letters;
     if (sub.assignment.title) out.T = sub.assignment.title;
+    if (sub.assignment.levels) out.L = sub.assignment.levels;
   }
   if (sub.myMix) {
     const mm: Record<string, unknown> = { s: sub.myMix.songId };
@@ -151,7 +154,14 @@ function unpackEq(q: any): EqWizardScores {
   return out;
 }
 
+function unpackLearn(l: unknown): number[] | undefined {
+  if (Array.isArray(l)) return l.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= LEARN_STEPS);
+  if (l === 1) return Array.from({ length: LEARN_STEPS }, (_, i) => i + 1);
+  return undefined;
+}
+
 export function unpackSubmission(packed: Record<string, any>): StudentSubmission {
+  const learnSteps = unpackLearn(packed.l);
   return {
     timestamp: new Date((Number(packed.t) || 0) * 1000).toISOString(),
     student: { name: String(packed.n ?? '') },
@@ -159,12 +169,16 @@ export function unpackSubmission(packed: Record<string, any>): StudentSubmission
       scenarios: packed.s || {},
       whatChanged: Number(packed.w) || 0,
       matchScores: packed.m || {},
-      learnCompleted: packed.l === 1,
+      learnCompleted: (learnSteps?.length ?? 0) >= LEARN_STEPS,
+      learnSteps,
       totalPercentage: Number(packed.g) || 0,
       eqWizard: unpackEq(packed.q)
     },
     myMix: packed.x ? unpackMyMix(packed.x) : undefined,
-    assignment: typeof packed.a === 'string' ? { letters: packed.a, title: typeof packed.T === 'string' ? packed.T : '' } : undefined
+    assignment:
+      typeof packed.a === 'string'
+        ? { letters: packed.a, title: typeof packed.T === 'string' ? packed.T : '', levels: typeof packed.L === 'string' ? packed.L : undefined }
+        : undefined
   };
 }
 

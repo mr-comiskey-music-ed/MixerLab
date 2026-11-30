@@ -1,8 +1,9 @@
-import { ChallengeTabId, EqSectionId, EQ_LEVELS, MyMix, StudentSubmission } from '../types/audio';
+import { ChallengeTabId, EqSectionId, EQ_LEVELS, LEARN_STEPS, MyMix, StudentSubmission } from '../types/audio';
 import { SCENARIOS } from '../components/ScenarioChallenges';
 import { REFERENCE_PROFILES } from '../components/MatchTheMix';
 import { WHAT_CHANGED_QUESTIONS } from '../components/WhatChanged';
 import { MY_MIX_MIN_WORDS } from '../components/MyMix';
+import { FREQ_ID_LEVELS, FREQ_BAND_LEVELS, FREQ_TWEAK_LEVELS } from '../components/eqwizard/levels';
 
 /**
  * Assignments travel inside the link the teacher posts in Google Classroom,
@@ -12,12 +13,81 @@ import { MY_MIX_MIN_WORDS } from '../components/MyMix';
  * Letters: s = Scenarios, w = What Changed?, m = Match the Mix, y = My Mix, l = Learn (Mixer Academy),
  *          f = EQ Wizard: Freq Tone ID, b = EQ Wizard: Freq Band ID, t = EQ Wizard: Freq Tweak
  * No ?a= in the link means everything is assigned.
+ *
+ * Optional ?l= narrows an item to some of its levels (Scenarios, Match the Mix references, and the six
+ * levels of each EQ Wizard section). Format: item letter, then level ids split by dots; items split by "~",
+ * e.g. ?l=f1.2.3~s1.2.3.4.5 (Freq Tone ID levels 1-3, Scenarios 1-5). An item with no entry is fully assigned.
  */
 export type AssignmentItem = ChallengeTabId | 'learn' | EqSectionId;
+
+/** For items the teacher narrowed to some levels: item -> the level ids that count. */
+export type LevelMap = Partial<Record<AssignmentItem, string[]>>;
 
 export interface Assignment {
   items: AssignmentItem[];
   title: string;
+  levels?: LevelMap;
+}
+
+export interface LevelDef {
+  id: string;
+  label: string;
+}
+
+/** The levels each item is made of (empty = the item isn't split into levels). */
+export function levelCatalog(item: AssignmentItem): LevelDef[] {
+  switch (item) {
+    case 'scenarios':
+      return SCENARIOS.map((sc, i) => ({ id: String(sc.id), label: `#${i + 1} ${sc.title}` }));
+    case 'match':
+      return REFERENCE_PROFILES.map((p) => ({ id: p.id, label: p.name }));
+    case 'freqid':
+      return FREQ_ID_LEVELS.map((l, i) => ({ id: String(i + 1), label: `L${i + 1} ${l.title}` }));
+    case 'freqband':
+      return FREQ_BAND_LEVELS.map((l, i) => ({ id: String(i + 1), label: `L${i + 1} ${l.title}` }));
+    case 'freqtweak':
+      return FREQ_TWEAK_LEVELS.map((l, i) => ({ id: String(i + 1), label: `L${i + 1} ${l.title}` }));
+    default:
+      return [];
+  }
+}
+
+const letterOf = (item: AssignmentItem) => ASSIGNMENT_ITEMS.find((i) => i.id === item)!.letter;
+
+/** The levels of `item` this assignment counts (all of them unless the teacher narrowed it). */
+export function assignedLevels(a: Assignment, item: AssignmentItem): LevelDef[] {
+  const all = levelCatalog(item);
+  const picked = a.levels?.[item];
+  return picked && picked.length ? all.filter((l) => picked.includes(l.id)) : all;
+}
+
+/** Level choices -> the compact ?l= text. Only items narrowed to fewer than all their levels are written. */
+export function levelsToParam(items: AssignmentItem[], levels: LevelMap | undefined): string {
+  if (!levels) return '';
+  return ASSIGNMENT_ITEMS.filter((i) => items.includes(i.id))
+    .map((i) => {
+      const picked = levels[i.id];
+      const all = levelCatalog(i.id);
+      if (!picked || !picked.length || picked.length >= all.length) return '';
+      const ids = all.filter((l) => picked.includes(l.id)).map((l) => l.id);
+      return ids.length ? `${i.letter}${ids.join('.')}` : '';
+    })
+    .filter(Boolean)
+    .join('~');
+}
+
+/** The ?l= text -> level choices. Unknown items and levels are ignored. */
+export function paramToLevels(text: string | null | undefined, items: AssignmentItem[]): LevelMap | undefined {
+  if (!text) return undefined;
+  const out: LevelMap = {};
+  for (const chunk of text.split('~')) {
+    const item = ASSIGNMENT_ITEMS.find((i) => i.letter === chunk[0]?.toLowerCase());
+    if (!item || !items.includes(item.id)) continue;
+    const valid = levelCatalog(item.id).map((l) => l.id);
+    const ids = chunk.slice(1).split('.').filter((id) => valid.includes(id));
+    if (ids.length) out[item.id] = ids;
+  }
+  return Object.keys(out).length ? out : undefined;
 }
 
 export const ASSIGNMENT_ITEMS: { id: AssignmentItem; letter: string; label: string }[] = [
@@ -48,91 +118,158 @@ export function readAssignmentFromUrl(search: string = window.location.search): 
   if (!letters) return EVERYTHING;
   const items = lettersToItems(letters.toLowerCase());
   if (items.length === 0) return EVERYTHING;
-  return { items, title: (params.get('t') || '').slice(0, 60) };
+  return { items, title: (params.get('t') || '').slice(0, 60), levels: paramToLevels(params.get('l'), items) };
 }
 
 export function buildAssignmentLink(assignment: Assignment, base: string = window.location.origin + window.location.pathname): string {
   const params = new URLSearchParams();
   params.set('a', itemsToLetters(assignment.items));
+  const lv = levelsToParam(assignment.items, assignment.levels);
+  if (lv) params.set('l', lv);
   if (assignment.title.trim()) params.set('t', assignment.title.trim().slice(0, 60));
   return `${base}?${params.toString()}`;
 }
 
-export const isEverything = (a: Assignment) => a.items.length === ASSIGNMENT_ITEMS.length;
+export const isEverything = (a: Assignment) => a.items.length === ASSIGNMENT_ITEMS.length && !levelsToParam(a.items, a.levels);
 
 export function assignmentName(a: Assignment): string {
   if (a.title) return a.title;
   if (isEverything(a)) return 'Everything';
-  return ASSIGNMENT_ITEMS.filter((i) => a.items.includes(i.id)).map((i) => i.label.replace(' (Learn)', '')).join(' + ');
+  return ASSIGNMENT_ITEMS.filter((i) => a.items.includes(i.id))
+    .map((i) => {
+      const n = assignedLevels(a, i.id).length;
+      const total = levelCatalog(i.id).length;
+      return i.label.replace(' (Learn)', '') + (total && n < total ? ` (${n} of ${total})` : '');
+    })
+    .join(' + ');
 }
 
 // ---------- Grading ----------
 const countWords = (t: string) => (t.trim() ? t.trim().split(/\s+/).length : 0);
 
-/** Average of the best score on every reference mix (references not attempted count as 0). */
-export function matchAverage(matchScores: Record<string, number>): number {
-  if (matchScores.legacy !== undefined) return matchScores.legacy; // older codes stored a single score
-  if (REFERENCE_PROFILES.length === 0) return 0;
-  const sum = REFERENCE_PROFILES.reduce((acc, p) => acc + (matchScores[p.id] || 0), 0);
-  return Math.round(sum / REFERENCE_PROFILES.length);
-}
-
-/** Grade for Match the Mix: each reference earns 50% for trying it plus half its best match score. */
-export function matchGrade(matchScores: Record<string, number>): number {
-  if (matchScores.legacy !== undefined) return Math.round(50 + matchScores.legacy / 2);
-  if (REFERENCE_PROFILES.length === 0) return 0;
-  const sum = REFERENCE_PROFILES.reduce((acc, p) => acc + (matchScores[p.id] !== undefined ? 50 + matchScores[p.id] / 2 : 0), 0);
-  return Math.round(sum / REFERENCE_PROFILES.length);
+/** One level's result. `pct` is null when the student hasn't done that level. */
+export interface LevelResult {
+  id: string;
+  label: string;
+  pct: number | null;
 }
 
 export interface GradePart {
   id: AssignmentItem;
   label: string;
+  /** Average of the levels the student has done (0 when none). Levels not done yet don't pull it down. */
   percent: number;
   detail: string;
+  levels: LevelResult[]; // empty for items that aren't split into levels
+  done: number;          // levels done
+  total: number;         // levels assigned
 }
 
-/** Each assigned part is scored 0-100; the grade is an even split across assigned parts. */
+const avgDone = (levels: LevelResult[]) => {
+  const done = levels.filter((l) => l.pct !== null);
+  return done.length ? Math.round(done.reduce((a, l) => a + (l.pct as number), 0) / done.length) : 0;
+};
+
+/** Match the Mix level: 50% for trying a reference plus half its best match score. */
+const matchLevelPct = (best: number) => Math.round(50 + best / 2);
+
+/** Average match % over the references that were tried (references not tried yet are left out). */
+export function matchAverage(matchScores: Record<string, number>): number {
+  if (matchScores.legacy !== undefined) return matchScores.legacy; // older codes stored a single score
+  const tried = REFERENCE_PROFILES.filter((p) => matchScores[p.id] !== undefined);
+  if (!tried.length) return 0;
+  return Math.round(tried.reduce((acc, p) => acc + matchScores[p.id], 0) / tried.length);
+}
+
+/** Grade for Match the Mix over the references that were tried. */
+export function matchGrade(matchScores: Record<string, number>): number {
+  if (matchScores.legacy !== undefined) return matchLevelPct(matchScores.legacy);
+  const tried = REFERENCE_PROFILES.filter((p) => matchScores[p.id] !== undefined);
+  if (!tried.length) return 0;
+  return Math.round(tried.reduce((acc, p) => acc + matchLevelPct(matchScores[p.id]), 0) / tried.length);
+}
+
+/**
+ * Each assigned part is scored 0-100 from the levels the student has done (levels not done yet don't count
+ * against them; the part shows "4/6 done" instead). The total is an even split across assigned parts.
+ */
 export function computeGrade(
   scores: StudentSubmission['scores'],
   myMix: MyMix | null | undefined,
   assignment: Assignment
 ): { total: number; parts: GradePart[] } {
   const parts: GradePart[] = [];
+  const levelPart = (id: AssignmentItem, label: string, levels: LevelResult[], extra = ''): GradePart => {
+    const done = levels.filter((l) => l.pct !== null).length;
+    return { id, label, percent: avgDone(levels), detail: `${done}/${levels.length} done${extra}`, levels, done, total: levels.length };
+  };
   for (const item of ASSIGNMENT_ITEMS) {
     if (!assignment.items.includes(item.id)) continue;
     switch (item.id) {
-      case 'learn':
-        parts.push({ id: 'learn', label: item.label, percent: scores.learnCompleted ? 100 : 0, detail: scores.learnCompleted ? 'Completed' : 'Not completed' });
+      case 'learn': {
+        // Steps are finished in order and aren't scored: the grade is the share of steps finished.
+        const steps = scores.learnSteps ?? (scores.learnCompleted ? Array.from({ length: LEARN_STEPS }, (_, i) => i + 1) : []);
+        const levels: LevelResult[] = Array.from({ length: LEARN_STEPS }, (_, i) => ({
+          id: String(i + 1),
+          label: `Step ${i + 1}`,
+          pct: steps.includes(i + 1) ? 100 : null
+        }));
+        const done = levels.filter((l) => l.pct !== null).length;
+        parts.push({
+          id: 'learn',
+          label: item.label,
+          percent: Math.round((done / LEARN_STEPS) * 100),
+          detail: done === LEARN_STEPS ? 'Completed' : `${done}/${LEARN_STEPS} steps done`,
+          levels,
+          done,
+          total: LEARN_STEPS
+        });
         break;
+      }
       case 'scenarios': {
-        const pts = SCENARIOS.reduce((a, sc) => a + Math.min(100, scores.scenarios[sc.id] || 0), 0);
-        const solved = SCENARIOS.filter((sc) => (scores.scenarios[sc.id] || 0) >= 100).length;
-        parts.push({ id: 'scenarios', label: item.label, percent: Math.round((pts / (SCENARIOS.length * 100)) * 100), detail: `${solved}/${SCENARIOS.length} solved` });
+        // A scenario is saved when it's solved, so "done" means solved
+        const levels = assignedLevels(assignment, 'scenarios').map((l) => {
+          const pts = scores.scenarios[Number(l.id)];
+          return { ...l, pct: pts !== undefined && pts > 0 ? Math.min(100, pts) : null };
+        });
+        parts.push(levelPart('scenarios', item.label, levels, ''));
         break;
       }
       case 'whatchanged':
-        parts.push({ id: 'whatchanged', label: item.label, percent: Math.round((scores.whatChanged / WHAT_CHANGED_QUESTIONS) * 100), detail: `Best ${scores.whatChanged}/${WHAT_CHANGED_QUESTIONS}` });
+        parts.push({
+          id: 'whatchanged',
+          label: item.label,
+          percent: Math.round((scores.whatChanged / WHAT_CHANGED_QUESTIONS) * 100),
+          detail: `Best ${scores.whatChanged}/${WHAT_CHANGED_QUESTIONS}`,
+          levels: [],
+          done: scores.whatChanged > 0 ? 1 : 0,
+          total: 1
+        });
         break;
-      case 'match':
-        {
-          const tried = scores.matchScores.legacy !== undefined ? 1 : REFERENCE_PROFILES.filter((p) => scores.matchScores[p.id] !== undefined).length;
-          const total = scores.matchScores.legacy !== undefined ? 1 : REFERENCE_PROFILES.length;
-          parts.push({
-            id: 'match',
-            label: item.label,
-            percent: matchGrade(scores.matchScores),
-            detail: `${tried}/${total} tried · ${matchAverage(scores.matchScores)}% average match`
-          });
-        }
+      case 'match': {
+        const levels: LevelResult[] =
+          scores.matchScores.legacy !== undefined
+            ? [{ id: 'legacy', label: 'Older code', pct: matchLevelPct(scores.matchScores.legacy) }]
+            : assignedLevels(assignment, 'match').map((l) => ({
+                ...l,
+                pct: scores.matchScores[l.id] !== undefined ? matchLevelPct(scores.matchScores[l.id]) : null
+              }));
+        const tried = levels.filter((l) => l.pct !== null);
+        const rawAvg = tried.length
+          ? Math.round(tried.reduce((a, l) => a + (scores.matchScores.legacy ?? scores.matchScores[l.id] ?? 0), 0) / tried.length)
+          : 0;
+        parts.push(levelPart('match', item.label, levels, ` · ${rawAvg}% average match`));
         break;
+      }
       case 'freqid':
       case 'freqband':
       case 'freqtweak': {
-        const levels = scores.eqWizard?.[item.id] ?? Array(EQ_LEVELS).fill(-1);
-        const tried = levels.filter((x) => x >= 0).length;
-        const avg = levels.reduce((a, x) => a + Math.max(0, x), 0) / EQ_LEVELS;
-        parts.push({ id: item.id, label: item.label, percent: Math.round(avg), detail: `${tried}/${EQ_LEVELS} levels tried` });
+        const saved = scores.eqWizard?.[item.id] ?? Array(EQ_LEVELS).fill(-1);
+        const levels = assignedLevels(assignment, item.id).map((l) => {
+          const v = saved[Number(l.id) - 1];
+          return { ...l, pct: v !== undefined && v >= 0 ? v : null };
+        });
+        parts.push(levelPart(item.id, item.label, levels));
         break;
       }
       case 'mymix': {
@@ -143,7 +280,10 @@ export function computeGrade(
           id: 'mymix',
           label: item.label,
           percent: myMix ? Math.round(Math.min(1, words / MY_MIX_MIN_WORDS) * 100) : 0,
-          detail: myMix ? `${words} words written` : 'Not started'
+          detail: myMix ? `${words} words written` : 'Not started',
+          levels: [],
+          done: myMix ? 1 : 0,
+          total: 1
         });
         break;
       }

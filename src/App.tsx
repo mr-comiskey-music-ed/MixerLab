@@ -54,7 +54,7 @@ export default function App() {
   const [whatChangedBest, setWhatChangedBest] = useState<number>(0);
   const [whatChangedFinished, setWhatChangedFinished] = useState<boolean>(false);
   const [matchScores, setMatchScores] = useState<Record<string, number>>({});
-  const [learnCompleted, setLearnCompleted] = useState<boolean>(false);
+  const [learnSteps, setLearnSteps] = useState<number[]>([]);
   const [eqScores, setEqScores] = useState<EqWizardScores>(() => emptyEqScores());
   const [activeScenarioId, setActiveScenarioId] = useState<number>(SCENARIOS[0].id);
 
@@ -100,11 +100,11 @@ export default function App() {
       whatChangedBest,
       whatChangedFinished,
       matchScores,
-      learnCompleted,
+      learnSteps,
       eqScores,
       myMix
     }),
-    [scenariosCompleted, whatChangedBest, whatChangedFinished, matchScores, learnCompleted, eqScores, myMix]
+    [scenariosCompleted, whatChangedBest, whatChangedFinished, matchScores, learnSteps, eqScores, myMix]
   );
   const snapshotRef = useRef(snapshot);
   snapshotRef.current = snapshot;
@@ -422,7 +422,7 @@ export default function App() {
     setWhatChangedBest(saved.whatChangedBest);
     setWhatChangedFinished(saved.whatChangedFinished);
     setMatchScores(saved.matchScores);
-    setLearnCompleted(saved.learnCompleted);
+    setLearnSteps(saved.learnSteps);
     setEqScores(saved.eqScores);
     setMyMix(saved.myMix);
     // An assignment link can open straight onto My Mix: put the restored mix on the console
@@ -642,8 +642,8 @@ export default function App() {
               onPlay={handlePlay}
               onPause={handlePause}
               onGoToConsole={() => handleSelectTab('console')}
-              learnCompleted={learnCompleted}
-              onCompleteLearn={() => setLearnCompleted(true)}
+              completedLearnSteps={learnSteps}
+              onStepComplete={(step) => setLearnSteps(prev => (prev.includes(step) ? prev : [...prev, step].sort((a, b) => a - b)))}
             />
           </div>
         )}
@@ -747,7 +747,7 @@ export default function App() {
             scenariosCompleted={scenariosCompleted}
             whatChangedBest={whatChangedBest}
             matchScores={matchScores}
-            learnCompleted={learnCompleted}
+            learnSteps={learnSteps}
             myMix={myMix}
             eqScores={eqScores}
             assignment={assignment}
