@@ -5,6 +5,7 @@ import { FREQ_ID_LEVELS, FREQ_BAND_LEVELS, FREQ_TWEAK_LEVELS } from './levels';
 import { FreqId } from './FreqId';
 import { FreqBandId } from './FreqBandId';
 import { FreqTweak } from './FreqTweak';
+import { getToneBoard, ToneBoardLevel } from '../../utils/toneBoard';
 
 interface EqWizardProps {
   sections: EqSectionId[];          // only the assigned sections are shown
@@ -34,6 +35,12 @@ export const EqWizard: React.FC<EqWizardProps> = ({ sections, levelIndexes, assi
 
   // Stop any EQ Wizard audio when leaving the tab
   useEffect(() => () => eqWizardPlayer.stopAll(), []);
+
+  // Freq Tone ID: everyone's average and high score per level (hidden if it can't load)
+  const [board, setBoard] = useState<ToneBoardLevel[] | null>(null);
+  useEffect(() => {
+    if (section === 'freqid' && level === null) getToneBoard().then(setBoard);
+  }, [section, level]);
 
   const levelsOf = (id: EqSectionId) => {
     const picked = levelIndexes?.[id];
@@ -119,6 +126,15 @@ export const EqWizard: React.FC<EqWizardProps> = ({ sections, levelIndexes, assi
                 <span className="text-base font-bold text-zinc-100">{l.title}</span>
                 <span className="text-xs text-zinc-400">{l.blurb}</span>
                 {l.headphones && <span className="text-[10px] font-mono font-bold text-amber-400">🎧 HEADPHONES NEEDED</span>}
+                {section === 'freqid' &&
+                  (() => {
+                    const b = board?.find((x) => x.level === i + 1);
+                    return b && b.runs > 0 ? (
+                      <span className="text-[10px] font-mono text-orange-300/90">
+                        Everyone: avg {b.avg}% · high {b.top}%
+                      </span>
+                    ) : null;
+                  })()}
               </button>
             );
           })}

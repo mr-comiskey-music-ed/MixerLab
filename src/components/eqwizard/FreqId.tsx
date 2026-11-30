@@ -5,6 +5,7 @@ import { eqWizardPlayer } from '../../audio/eqWizardAudio';
 import { GraphicEQ, GeqOverlay } from '../GraphicEQ';
 import { FREQ_ID_LEVELS, makeFreqIdQuestions, bandScore, levelPct, COLORS } from './levels';
 import { QuizHeader, HeadphonesNote, LevelResults, useHotkeys, KeyHint } from './QuizParts';
+import { postToneScore, ToneBoardLevel } from '../../utils/toneBoard';
 
 interface Props {
   levelIndex: number;
@@ -19,6 +20,7 @@ export const FreqId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit }) =>
   const [qIndex, setQIndex] = useState(0);
   const [picks, setPicks] = useState<(string | null)[]>(() => Array(EQ_QUESTIONS).fill(null));
   const [finished, setFinished] = useState(false);
+  const [board, setBoard] = useState<ToneBoardLevel | null>(null); // everyone's average and high score, after this run
   const startedAt = useRef(Date.now()); // when this run began (for the teacher's time column)
   const [, force] = useState(0);
 
@@ -91,6 +93,8 @@ export const FreqId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit }) =>
       setQIndex(qIndex + 1);
     } else {
       setFinished(true);
+      setBoard(null);
+      postToneScore(levelIndex + 1, levelScore).then((b) => setBoard(b?.find((x) => x.level === levelIndex + 1) ?? null));
       onDone(levelScore, Math.round((Date.now() - startedAt.current) / 1000));
     }
   };
@@ -112,6 +116,16 @@ export const FreqId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit }) =>
         accuracy={accuracy}
         best={best}
         review={questions.map((qq, i) => ({ text: `${qq.freq} Hz → ${answerLabel(qq.answer)}`, pct: results[i] ?? 0 }))}
+        extra={
+          board && board.runs > 0 && board.top !== null ? (
+            <div className="w-full rounded-lg border border-orange-800/60 bg-orange-950/20 px-3 py-2 text-xs font-mono text-orange-200">
+              {levelScore >= board.top ? (
+                <strong className="block text-orange-300">🏆 {levelScore > board.top ? 'New high score!' : 'You tied the high score!'}</strong>
+              ) : null}
+              Everyone on MixerLab: average {board.avg}% · high score {board.top}% · {board.runs} run{board.runs === 1 ? '' : 's'}
+            </div>
+          ) : null
+        }
         onRetry={retry}
         onBack={onQuit}
       />

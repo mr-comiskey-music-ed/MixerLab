@@ -7,7 +7,12 @@ on purpose. Drills are the means; the goal is students mixing with
 intention and explaining their choices.
 
 ## Hard rules
-- Never store student data of any kind, not even names. No backend.
+- Never store student data of any kind, not even names. No backend,
+  with one approved exception: `api/tone-scores.ts` keeps only runs,
+  score sum and top score per Freq Tone ID level (no names, IDs or
+  IPs) in the Upstash Redis store linked on Vercel (`KV_REST_API_URL`,
+  `KV_REST_API_TOKEN`). It's for fun, can be faked, and must never
+  feed a grade.
 - Students show work with a base64 code pasted into Google Classroom.
 - Must run well on Chromebooks and stay lightweight. Screen space on
   small screens is a real constraint.
@@ -56,7 +61,9 @@ intention and explaining their choices.
 Three sections, each 6 levels x 8 questions:
 - Freq Tone ID: identify sine tones via translucent answer boxes over
   a 31-band EQ. Levels 1-4 use named regions, level 5 a 10-band EQ,
-  level 6 the 31-band.
+  level 6 the 31-band. Each finished run is sent (level + score only)
+  to the anonymous "Everyone on MixerLab" average / high score shown
+  on the level cards and results; it hides itself if the API is down.
 - Freq Band ID: identify boosted/cut bands in EQ'd music clips with an
   original/altered toggle. Levels 1-4 are 3-band, 5-6 are 5-band with
   vocabulary like Punch/Boom and Warmth/Mud.
@@ -122,10 +129,6 @@ Three sections, each 6 levels x 8 questions:
 
 ## Wanted, not done yet
 - Merge the `touch-hold-to-grab` branch once tested on a touch device
-- Anonymous high score / average per Freq Tone ID level (approved as
-  the one exception to "no backend": aggregate numbers only, no names
-  or IDs; it's for fun and can be faked). Needs a Vercel KV/Upstash
-  store linked to the project first.
 
 ## Working style
 Start from the teaching goal, then shape features around it. Suggest
