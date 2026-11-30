@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
-import { ChannelSettings, MasterSettings, MyMix, StudentSubmission, EqWizardScores, LEARN_STEPS } from '../types/audio';
+import { ChannelSettings, MasterSettings, MyMix, StudentSubmission, EqWizardScores, EqWizardMeta, LEARN_STEPS } from '../types/audio';
 import { BUILTIN_SONGS } from '../audio/songs';
 import { summarizeMixChanges } from '../utils/mixChanges';
 import { encodeSubmission, decodeSubmission, extractCodes } from '../utils/submissionCodec';
 import {
   Assignment, AssignmentItem, ASSIGNMENT_ITEMS, EVERYTHING, GradePart, LevelMap, LevelResult, assignmentName, buildAssignmentLink,
-  computeGrade, isEverything, itemsToLetters, lettersToItems, levelCatalog, levelsToParam, paramToLevels
+  computeGrade, fmtSecs, isEverything, itemsToLetters, lettersToItems, levelCatalog, levelsToParam, paramToLevels
 } from '../utils/assignment';
 
 /** Total grade colour, like a level meter: 0–59% red, 60–84% yellow, 85–100% green. */
@@ -18,6 +18,7 @@ interface GradeReportProps {
   learnSteps: number[];
   myMix: MyMix | null;
   eqScores: EqWizardScores;
+  eqMeta: EqWizardMeta;
   assignment: Assignment;
   onListenToMix: (mix: MyMix) => void;
 }
@@ -49,8 +50,12 @@ const levelChipClass = (pct: number | null) =>
     ? 'bg-yellow-950/30 border-yellow-800/50 text-yellow-300'
     : 'bg-red-950/30 border-red-900/60 text-red-300';
 
-/** One small box per level: its name and the student's best (or — when not done). */
-const LevelChips: React.FC<{ part: GradePart; compact?: boolean }> = ({ part, compact }) => {
+/** "2 tries · 3:07" for EQ Wizard levels. */
+const triesText = (l: LevelResult) =>
+  l.tries === undefined ? '' : `${l.tries} ${l.tries === 1 ? 'try' : 'tries'}${l.secs !== undefined ? ` · ${fmtSecs(l.secs)}` : ''}`;
+
+/** One small box per level: its name and the student's best (or — when not done). Flags are for the teacher only. */
+const LevelChips: React.FC<{ part: GradePart; compact?: boolean; showFlags?: boolean }> = ({ part, compact, showFlags }) => {
   if (!part.levels.length) return null;
   if (part.id === 'learn') {
     return (
@@ -70,9 +75,15 @@ const LevelChips: React.FC<{ part: GradePart; compact?: boolean }> = ({ part, co
   return (
     <div className={`grid gap-1 mt-1.5 ${compact ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'}`}>
       {part.levels.map((l) => (
-        <div key={l.id} className={`flex justify-between gap-2 px-2 py-1 rounded border text-[10px] font-mono ${levelChipClass(l.pct)}`}>
-          <span className="truncate">{l.label}</span>
-          <span className="font-bold shrink-0">{l.pct !== null ? `${l.pct}%` : '—'}</span>
+        <div key={l.id} className={`flex flex-col px-2 py-1 rounded border text-[10px] font-mono ${levelChipClass(l.pct)}`}>
+          <div className="flex justify-between gap-2">
+            <span className="truncate">{l.label}</span>
+            <span className="shrink-0">
+              {showFlags && l.tries !== undefined && <span className="opacity-70 mr-1.5">{triesText(l)}</span>}
+              <strong>{l.pct !== null ? `${l.pct}%` : '—'}</strong>
+            </span>
+          </div>
+          {showFlags && l.flag && <span className="text-orange-300">⚑ {l.flag}</span>}
         </div>
       ))}
     </div>
@@ -90,6 +101,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
   learnSteps,
   myMix,
   eqScores,
+  eqMeta,
   assignment,
   onListenToMix
 }) => {
@@ -115,7 +127,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
   const [previewSubmission, setPreviewSubmission] = useState<StudentSubmission | null>(null);
   const [copiedReportText, setCopiedReportText] = useState<boolean>(false);
 
-  const myScores = { scenarios: scenariosCompleted, whatChanged: whatChangedBest, matchScores, learnCompleted, learnSteps, totalPercentage: 0, eqWizard: eqScores };
+  const myScores = { scenarios: scenariosCompleted, whatChanged: whatChangedBest, matchScores, learnCompleted, learnSteps, totalPercentage: 0, eqWizard: eqScores, eqMeta };
   const myGrade = computeGrade(myScores, myMix, assignment);
   const compositeGrade = myGrade.total;
   const assigned = (item: AssignmentItem) => assignment.items.includes(item);
@@ -147,7 +159,8 @@ export const GradeReport: React.FC<GradeReportProps> = ({
       learnCompleted,
       learnSteps,
       totalPercentage: compositeGrade,
-      eqWizard: eqScores
+      eqWizard: eqScores,
+      eqMeta
     },
     myMix: (assigned('mymix') && myMix) || undefined,
     assignment: {
@@ -241,7 +254,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
       'Student Name', 'Assignment', 'Grade %',
       ...ASSIGNMENT_ITEMS.flatMap((it) => [`${it.label} %`, `${it.label} done`]),
       ...levelCols.map((c) => c.header),
-      'What Changed best (of 8)', 'My Mix Song', 'My Mix Explanation', 'Checksum', 'Submitted'
+      'What Changed best (of 8)', 'My Mix Song', 'My Mix Explanation', 'Worth a look', 'Checksum', 'Submitted'
     ];
     const lines = readableRows.map(({ submission: s, isValid }) => {
       const sc = s!.scores;
@@ -265,6 +278,11 @@ export const GradeReport: React.FC<GradeReportProps> = ({
         s!.legacy ? csvCell('n/a (old code)') : sc.whatChanged,
         csvCell(s!.myMix ? songTitle(s!.myMix.songId) : ''),
         csvCell(s!.myMix?.explanation || ''),
+        csvCell(
+          g.parts
+            .flatMap((p) => p.levels.filter((l) => l.flag).map((l) => `${p.label} ${l.label.split(' ')[0]}: ${l.flag}`))
+            .join('; ')
+        ),
         isValid ? 'VERIFIED' : 'EDITED / DAMAGED',
         csvCell(new Date(s!.timestamp).toLocaleString())
       ].join(',');
@@ -852,7 +870,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
                       <span className="text-lg font-mono font-bold text-zinc-100">{part.percent}%</span>
                     </div>
                     <span className="text-[11px] font-mono text-zinc-500">{part.detail}</span>
-                    <LevelChips part={part} compact />
+                    <LevelChips part={part} compact showFlags={!previewSubmission} />
                   </div>
                 ))}
               </div>
@@ -1118,9 +1136,11 @@ const ClassGrid: React.FC<{
                   }
                   const l = part.levels.find((x) => x.id === c.id);
                   if (!l) return <td key={i} className="p-1 text-center text-zinc-700" title="Not in this student's assignment">·</td>;
+                  const tip = `${l.label}: ${l.pct !== null ? `${l.pct}%` : 'not done yet'}${l.tries !== undefined ? ` (${triesText(l)})` : ''}${l.flag ? `\n⚑ ${l.flag}` : ''}`;
                   return (
-                    <td key={i} title={`${l.label}: ${l.pct !== null ? `${l.pct}%` : 'not done yet'}`} className={`p-1 text-center ${cellClass(l.pct)}`}>
+                    <td key={i} title={tip} className={`p-1 text-center ${cellClass(l.pct)}`}>
                       {l.pct !== null ? l.pct : '—'}
+                      {l.flag && <span className="text-orange-300">⚑</span>}
                     </td>
                   );
                 })}
@@ -1131,7 +1151,8 @@ const ClassGrid: React.FC<{
       </table>
       <p className="p-2 text-[10px] font-mono text-zinc-500">
         Cells are each student's best % on that level (— = not done yet, · = not assigned to them). Hover a heading for the level's
-        full name. Colours: 85%+ green, 60–84% yellow, under 60% red.
+        full name, or a cell for tries and time. ⚑ = worth a look: a high score with no finished run on record, or one faster than
+        8 questions can really be played. Colours: 85%+ green, 60–84% yellow, under 60% red.
       </p>
     </div>
   );

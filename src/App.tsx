@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { ChannelSettings, MasterSettings, MyMix, ScenarioItem, TabId, ChallengeTabId, isChallengeTab, CHALLENGE_TABS, tabAccent, EqSectionId, EqWizardScores, emptyEqScores } from './types/audio';
+import { ChannelSettings, MasterSettings, MyMix, ScenarioItem, TabId, ChallengeTabId, isChallengeTab, CHALLENGE_TABS, tabAccent, EqSectionId, EqWizardScores, emptyEqScores, EqWizardMeta, emptyEqMeta } from './types/audio';
 import { EqWizard } from './components/eqwizard/EqWizard';
 import { GeqFoldout } from './components/GeqFoldout';
 import { readAssignmentFromUrl, isEverything, assignedLevels } from './utils/assignment';
@@ -71,6 +71,7 @@ export default function App() {
   const [matchScores, setMatchScores] = useState<Record<string, number>>({});
   const [learnSteps, setLearnSteps] = useState<number[]>([]);
   const [eqScores, setEqScores] = useState<EqWizardScores>(() => emptyEqScores());
+  const [eqMeta, setEqMeta] = useState<EqWizardMeta>(() => emptyEqMeta());
   const [activeScenarioId, setActiveScenarioId] = useState<number>(() => assignedScenarios[0]?.id ?? SCENARIOS[0].id);
 
   // Mixer state
@@ -117,9 +118,10 @@ export default function App() {
       matchScores,
       learnSteps,
       eqScores,
+      eqMeta,
       myMix
     }),
-    [scenariosCompleted, whatChangedBest, whatChangedFinished, matchScores, learnSteps, eqScores, myMix]
+    [scenariosCompleted, whatChangedBest, whatChangedFinished, matchScores, learnSteps, eqScores, eqMeta, myMix]
   );
   const snapshotRef = useRef(snapshot);
   snapshotRef.current = snapshot;
@@ -439,6 +441,7 @@ export default function App() {
     setMatchScores(saved.matchScores);
     setLearnSteps(saved.learnSteps);
     setEqScores(saved.eqScores);
+    setEqMeta(saved.eqMeta);
     setMyMix(saved.myMix);
     // An assignment link can open straight onto My Mix: put the restored mix on the console
     if (saved.myMix && activeTab === 'mymix') {
@@ -750,13 +753,22 @@ export default function App() {
             levelIndexes={eqLevelIndexes}
             assignmentTitle={isEverything(assignment) && !assignment.title ? '' : assignment.title || 'Your assignment'}
             scores={eqScores}
-            onRecord={(section, level, pct) =>
+            onRecord={(section, level, pct, seconds) => {
+              const prevBest = eqScores[section][level];
               setEqScores(prev => {
                 const next = { ...prev, [section]: [...prev[section]] };
                 next[section][level] = Math.max(prev[section][level], pct);
                 return next;
-              })
-            }
+              });
+              // Count the try; keep the time of the best run (a tie goes to the faster run)
+              setEqMeta(prev => {
+                const tries = [...prev[section].tries];
+                const secs = [...prev[section].secs];
+                tries[level] += 1;
+                if (pct > prevBest || (pct === prevBest && (secs[level] < 0 || seconds < secs[level]))) secs[level] = seconds;
+                return { ...prev, [section]: { tries, secs } };
+              });
+            }}
           />
         )}
 
@@ -769,6 +781,7 @@ export default function App() {
             learnSteps={learnSteps}
             myMix={myMix}
             eqScores={eqScores}
+            eqMeta={eqMeta}
             assignment={assignment}
             onListenToMix={handleListenToStudentMix}
           />

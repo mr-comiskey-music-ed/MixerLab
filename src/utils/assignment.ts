@@ -151,7 +151,16 @@ export interface LevelResult {
   id: string;
   label: string;
   pct: number | null;
+  tries?: number;   // EQ Wizard: times the level was finished
+  secs?: number;    // EQ Wizard: seconds the best run took
+  flag?: string;    // something worth a look (teacher only)
 }
+
+/** Fastest believable run of 8 questions, in seconds. A high score faster than this gets flagged. */
+const MIN_BELIEVABLE_SECS: Record<EqSectionId, number> = { freqid: 20, freqband: 40, freqtweak: 60 };
+
+/** Minutes:seconds, e.g. 3:07. */
+export const fmtSecs = (secs: number) => `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, '0')}`;
 
 export interface GradePart {
   id: AssignmentItem;
@@ -264,9 +273,18 @@ export function computeGrade(
       case 'freqband':
       case 'freqtweak': {
         const saved = scores.eqWizard?.[item.id] ?? Array(EQ_LEVELS).fill(-1);
-        const levels = assignedLevels(assignment, item.id).map((l) => {
-          const v = saved[Number(l.id) - 1];
-          return { ...l, pct: v !== undefined && v >= 0 ? v : null };
+        const meta = scores.eqMeta?.[item.id]; // missing in codes made before tries/time were tracked
+        const levels = assignedLevels(assignment, item.id).map((l): LevelResult => {
+          const i = Number(l.id) - 1;
+          const v = saved[i];
+          const pct = v !== undefined && v >= 0 ? v : null;
+          if (!meta || pct === null) return { ...l, pct };
+          const tries = meta.tries[i] ?? 0;
+          const secs = meta.secs[i] ?? -1;
+          let flag: string | undefined;
+          if (tries === 0) flag = 'Score with no finished run recorded (possibly edited)';
+          else if (secs >= 0 && pct >= 85 && secs < MIN_BELIEVABLE_SECS[item.id as EqSectionId]) flag = `High score in only ${secs} s for 8 questions`;
+          return { ...l, pct, tries, secs: secs >= 0 ? secs : undefined, flag };
         });
         parts.push(levelPart(item.id, item.label, levels));
         break;

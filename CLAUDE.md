@@ -102,6 +102,12 @@ Three sections, each 6 levels x 8 questions:
 - The grading desk opens on a class grid (student rows, one coloured
   cell per level, class average on top); a By Part table and a full
   report per student (with a dropdown to jump between students) too.
+- EQ Wizard codes carry tries and best-run time per level. The teacher
+  view (never the student's preview) flags ⚑ a score with no finished
+  run recorded (likely an edited autosave) or a high score (85%+)
+  faster than 8 questions can be played (Tone ID 20 s, Band ID 40 s,
+  Tweak 60 s). Codes from before this have no flags. Client-only, so
+  it raises the bar but can't stop a determined cheater.
 
 ## Design
 - Teal is dropped as an accent. Level-meter colors (green, yellow,

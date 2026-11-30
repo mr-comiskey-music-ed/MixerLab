@@ -112,6 +112,7 @@ export interface StudentSubmission {
     learnSteps?: number[];             // Mixer Academy steps finished (1-based); absent in older codes
     totalPercentage: number;
     eqWizard?: EqWizardScores;
+    eqMeta?: EqWizardMeta;             // tries and best-run time per level (absent in older codes)
   };
   myMix?: MyMix;
   // which challenges (and, optionally, which levels of them) this code was graded against
@@ -131,6 +132,14 @@ export const EQ_LEVELS = 6;
 /** Mixer Academy (Learn) has this many steps. */
 export const LEARN_STEPS = 11;
 export const EQ_QUESTIONS = 8;
+/** Per EQ Wizard level: times finished, and seconds the best run took (-1 = none). */
+export type EqWizardMeta = Record<EqSectionId, { tries: number[]; secs: number[] }>;
+export const emptyEqMeta = (): EqWizardMeta => ({
+  freqid: { tries: Array(EQ_LEVELS).fill(0), secs: Array(EQ_LEVELS).fill(-1) },
+  freqband: { tries: Array(EQ_LEVELS).fill(0), secs: Array(EQ_LEVELS).fill(-1) },
+  freqtweak: { tries: Array(EQ_LEVELS).fill(0), secs: Array(EQ_LEVELS).fill(-1) }
+});
+
 export const emptyEqScores = (): EqWizardScores => ({
   freqid: Array(EQ_LEVELS).fill(-1),
   freqband: Array(EQ_LEVELS).fill(-1),

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { EQ_QUESTIONS } from '../../types/audio';
 import { audioEngine } from '../../audio/audioEngine';
 import { eqWizardPlayer, channelEqSpecs, FilterSpec } from '../../audio/eqWizardAudio';
@@ -14,7 +14,7 @@ import { QuizHeader, LevelResults, ABSwitch, useHotkeys, KeyHint, LoadError } fr
 interface Props {
   levelIndex: number;
   best: number;
-  onDone: (pct: number) => void;
+  onDone: (pct: number, seconds: number) => void; // seconds this run took
   onQuit: () => void;
 }
 
@@ -79,6 +79,7 @@ export const FreqTweak: React.FC<Props> = ({ levelIndex, best, onDone, onQuit })
   const [answers, setAnswers] = useState<(TweakSettings | null)[]>(() => Array(EQ_QUESTIONS).fill(null));
   const [which, setWhich] = useState<'A' | 'B'>('B');
   const [finished, setFinished] = useState(false);
+  const startedAt = useRef(Date.now()); // when this run began (for the teacher's time column)
   const [loadError, setLoadError] = useState(false);
   const [, force] = useState(0);
 
@@ -161,7 +162,7 @@ export const FreqTweak: React.FC<Props> = ({ levelIndex, best, onDone, onQuit })
     if (qIndex < EQ_QUESTIONS - 1) setQIndex(qIndex + 1);
     else {
       setFinished(true);
-      onDone(levelScore);
+      onDone(levelScore, Math.round((Date.now() - startedAt.current) / 1000));
     }
   };
 
@@ -172,6 +173,7 @@ export const FreqTweak: React.FC<Props> = ({ levelIndex, best, onDone, onQuit })
     setPlan(makeTweakPlan(level, EQ_QUESTIONS));
     setQIndex(0);
     setFinished(false);
+    startedAt.current = Date.now();
   };
 
   const describeFix = (fix: TweakSettings, bands: TweakBand[]) =>

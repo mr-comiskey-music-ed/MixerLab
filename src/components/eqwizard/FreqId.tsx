@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { EQ_QUESTIONS } from '../../types/audio';
 import { GEQ_31, formatHz } from '../../audio/eqBands';
 import { eqWizardPlayer } from '../../audio/eqWizardAudio';
@@ -9,7 +9,7 @@ import { QuizHeader, HeadphonesNote, LevelResults, useHotkeys, KeyHint } from '.
 interface Props {
   levelIndex: number;
   best: number;
-  onDone: (pct: number) => void;
+  onDone: (pct: number, seconds: number) => void; // seconds this run took
   onQuit: () => void;
 }
 
@@ -19,6 +19,7 @@ export const FreqId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit }) =>
   const [qIndex, setQIndex] = useState(0);
   const [picks, setPicks] = useState<(string | null)[]>(() => Array(EQ_QUESTIONS).fill(null));
   const [finished, setFinished] = useState(false);
+  const startedAt = useRef(Date.now()); // when this run began (for the teacher's time column)
   const [, force] = useState(0);
 
   useEffect(() => {
@@ -90,7 +91,7 @@ export const FreqId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit }) =>
       setQIndex(qIndex + 1);
     } else {
       setFinished(true);
-      onDone(levelScore);
+      onDone(levelScore, Math.round((Date.now() - startedAt.current) / 1000));
     }
   };
 
@@ -99,6 +100,7 @@ export const FreqId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit }) =>
     setPicks(Array(EQ_QUESTIONS).fill(null));
     setQIndex(0);
     setFinished(false);
+    startedAt.current = Date.now();
   };
 
   if (finished) {

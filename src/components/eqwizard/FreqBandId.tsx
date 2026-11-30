@@ -11,7 +11,7 @@ import { QuizHeader, LevelResults, ABSwitch, useHotkeys, KeyHint, LoadError } fr
 interface Props {
   levelIndex: number;
   best: number;
-  onDone: (pct: number) => void;
+  onDone: (pct: number, seconds: number) => void; // seconds this run took
   onQuit: () => void;
 }
 
@@ -25,6 +25,7 @@ export const FreqBandId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit }
   const [qIndex, setQIndex] = useState(0);
   const [picks, setPicks] = useState<(string | null)[]>(() => Array(EQ_QUESTIONS).fill(null));
   const [finished, setFinished] = useState(false);
+  const startedAt = useRef(Date.now()); // when this run began (for the teacher's time column)
   const [clip, setClip] = useState<Clip | null>(null);
   const [which, setWhich] = useState<'A' | 'B'>('A');
   const [loading, setLoading] = useState(true);
@@ -137,7 +138,7 @@ export const FreqBandId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit }
     if (qIndex < EQ_QUESTIONS - 1) setQIndex(qIndex + 1);
     else {
       setFinished(true);
-      onDone(levelScore);
+      onDone(levelScore, Math.round((Date.now() - startedAt.current) / 1000));
     }
   };
 
@@ -146,6 +147,7 @@ export const FreqBandId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit }
     setPicks(Array(EQ_QUESTIONS).fill(null));
     setQIndex(0);
     setFinished(false);
+    startedAt.current = Date.now();
   };
 
   if (finished) {

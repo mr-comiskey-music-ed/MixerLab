@@ -1,4 +1,4 @@
-import { ChannelSettings, MasterSettings, MyMix, EqWizardScores, EQ_LEVELS, LEARN_STEPS, emptyEqScores } from '../types/audio';
+import { ChannelSettings, MasterSettings, MyMix, EqWizardScores, EqWizardMeta, EQ_LEVELS, LEARN_STEPS, emptyEqScores, emptyEqMeta } from '../types/audio';
 import { BUILTIN_SONGS } from '../audio/songs';
 import { CHANNEL_DEFAULTS, makeDefaultChannels, makeDefaultMaster } from './mixDefaults';
 
@@ -15,6 +15,7 @@ export interface WorkSnapshot {
   matchScores: Record<string, number>;
   learnSteps: number[]; // Mixer Academy steps finished (1-based)
   eqScores: EqWizardScores;
+  eqMeta: EqWizardMeta;
   myMix: MyMix | null;
 }
 
@@ -76,6 +77,18 @@ function cleanEqScores(raw: unknown): EqWizardScores {
   return out;
 }
 
+function cleanEqMeta(raw: unknown): EqWizardMeta {
+  const out = emptyEqMeta();
+  if (!isObj(raw)) return out;
+  for (const section of ['freqid', 'freqband', 'freqtweak'] as const) {
+    const m = raw[section];
+    if (!isObj(m)) continue;
+    if (Array.isArray(m.tries)) m.tries.slice(0, EQ_LEVELS).forEach((v, i) => (out[section].tries[i] = Math.round(clampNum(v, 0, 9999, 0))));
+    if (Array.isArray(m.secs)) m.secs.slice(0, EQ_LEVELS).forEach((v, i) => (out[section].secs[i] = Math.round(clampNum(v, -1, 1e6, -1))));
+  }
+  return out;
+}
+
 function cleanSnapshot(raw: unknown): WorkSnapshot | null {
   if (!isObj(raw)) return null;
   const scenarios: Record<number, number> = {};
@@ -103,6 +116,7 @@ function cleanSnapshot(raw: unknown): WorkSnapshot | null {
     matchScores,
     learnSteps,
     eqScores: cleanEqScores(raw.eqScores),
+    eqMeta: cleanEqMeta(raw.eqMeta),
     myMix: cleanMyMix(raw.myMix)
   };
 }

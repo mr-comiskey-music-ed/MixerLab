@@ -1,4 +1,4 @@
-import { ChannelSettings, MasterSettings, MyMix, StudentSubmission, EqWizardScores, EQ_LEVELS, LEARN_STEPS, emptyEqScores } from '../types/audio';
+import { ChannelSettings, MasterSettings, MyMix, StudentSubmission, EqWizardScores, EqWizardMeta, EQ_LEVELS, LEARN_STEPS, emptyEqScores, emptyEqMeta } from '../types/audio';
 import { CHANNEL_DEFAULTS, MASTER_DEFAULTS, makeDefaultChannels } from './mixDefaults';
 import { DEFAULT_SONG_ID } from '../audio/songs';
 
@@ -98,10 +98,26 @@ export function packSubmission(sub: StudentSubmission): Record<string, unknown> 
   const eq = sub.scores.eqWizard;
   if (eq) {
     // EQ Wizard best scores per level; -1 (not tried) travels as -1
-    const q: Record<string, number[]> = {};
+    const q: Record<string, unknown> = {};
     if (eq.freqid.some((x) => x >= 0)) q.i = eq.freqid;
     if (eq.freqband.some((x) => x >= 0)) q.b = eq.freqband;
     if (eq.freqtweak.some((x) => x >= 0)) q.k = eq.freqtweak;
+    // Tries and best-run seconds per level, for every section with a score
+    const meta = sub.scores.eqMeta;
+    if (meta) {
+      const short = { freqid: 'i', freqband: 'b', freqtweak: 'k' } as const;
+      const n: Record<string, number[]> = {};
+      const d: Record<string, number[]> = {};
+      for (const [sec, key] of Object.entries(short) as [keyof typeof short, string][]) {
+        if (!q[key]) continue;
+        n[key] = meta[sec].tries;
+        d[key] = meta[sec].secs;
+      }
+      if (Object.keys(n).length) {
+        q.n = n;
+        q.d = d;
+      }
+    }
     if (Object.keys(q).length) out.q = q;
   }
   if (sub.assignment) {
@@ -160,6 +176,18 @@ function unpackLearn(l: unknown): number[] | undefined {
   return undefined;
 }
 
+/** Undefined when the code predates tries/time tracking, so the report doesn't flag old codes. */
+function unpackEqMeta(q: any): EqWizardMeta | undefined {
+  if (!q || typeof q !== 'object' || typeof q.n !== 'object' || !q.n) return undefined;
+  const out = emptyEqMeta();
+  const short = { freqid: 'i', freqband: 'b', freqtweak: 'k' } as const;
+  for (const [sec, key] of Object.entries(short) as [keyof typeof short, string][]) {
+    if (Array.isArray(q.n[key])) q.n[key].slice(0, EQ_LEVELS).forEach((v: unknown, i: number) => (out[sec].tries[i] = Number(v) || 0));
+    if (Array.isArray(q.d?.[key])) q.d[key].slice(0, EQ_LEVELS).forEach((v: unknown, i: number) => (out[sec].secs[i] = Number.isFinite(Number(v)) ? Number(v) : -1));
+  }
+  return out;
+}
+
 export function unpackSubmission(packed: Record<string, any>): StudentSubmission {
   const learnSteps = unpackLearn(packed.l);
   return {
@@ -172,7 +200,8 @@ export function unpackSubmission(packed: Record<string, any>): StudentSubmission
       learnCompleted: (learnSteps?.length ?? 0) >= LEARN_STEPS,
       learnSteps,
       totalPercentage: Number(packed.g) || 0,
-      eqWizard: unpackEq(packed.q)
+      eqWizard: unpackEq(packed.q),
+      eqMeta: unpackEqMeta(packed.q)
     },
     myMix: packed.x ? unpackMyMix(packed.x) : undefined,
     assignment:

@@ -11,7 +11,7 @@ interface EqWizardProps {
   levelIndexes?: Record<EqSectionId, number[]>; // only the assigned levels are shown (0-based; default all)
   assignmentTitle: string;
   scores: EqWizardScores;
-  onRecord: (section: EqSectionId, level: number, pct: number) => void;
+  onRecord: (section: EqSectionId, level: number, pct: number, seconds: number) => void;
 }
 
 const LEVEL_INFO: Record<EqSectionId, { title: string; blurb: string; headphones?: boolean }[]> = {
@@ -51,7 +51,7 @@ export const EqWizard: React.FC<EqWizardProps> = ({ sections, levelIndexes, assi
     const common = {
       levelIndex: level,
       best: Math.max(0, scores[section][level]),
-      onDone: (pct: number) => onRecord(section, level, pct),
+      onDone: (pct: number, seconds: number) => onRecord(section, level, pct, seconds),
       onQuit: () => {
         eqWizardPlayer.stopAll();
         setLevel(null);
