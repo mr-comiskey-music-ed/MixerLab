@@ -166,7 +166,9 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
             })}
         </nav>
 
-        {/* Synchronized Transport Controls (wrapping on mobile) */}
+        {/* Synchronized Transport Controls (wrapping on mobile).
+            Hidden in EQ Wizard, which has its own play buttons and clips. */}
+        {activeTab !== 'eqwizard' && (
         <div className="flex flex-wrap items-center gap-2 bg-zinc-900/90 px-2.5 py-1.5 rounded-lg border border-zinc-800">
           {/* Song Selector */}
           <select
@@ -248,6 +250,7 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
             />
           )}
         </div>
+        )}
       </div>
     </header>
   );
