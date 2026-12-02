@@ -364,21 +364,22 @@ export function makeTweakQuestion(
  */
 export const TWEAK_SCORE_FLOOR = 20;
 
-/** Score one question: gains within 0.5 dB = 100%, fading to 0 at 6 dB off;
- *  MID FREQ within 1/6 octave = 100%, fading to 0 at one octave off.
+/** Score one question (generous on purpose: these are hard by ear): gains within 1.5 dB = 100%,
+ *  fading to 0 at 10 dB off (2.5 dB off is still 88%); MID FREQ within 1/3 octave = 100%,
+ *  fading to 0 at 1.5 octaves off.
  *  Any real attempt scores at least TWEAK_SCORE_FLOOR; leaving every gain flat scores 0. */
 export function tweakScore(level: FreqTweakLevel, answer: TweakSettings, fix: TweakSettings): { total: number; parts: Record<string, number> } {
   const parts: Record<string, number> = {};
   const gainPct = (a: number, b: number) => {
     const e = Math.abs(a - b);
-    return e <= 0.5 ? 100 : e >= 6 ? 0 : Math.round(100 * (1 - (e - 0.5) / 5.5));
+    return e <= 1.5 ? 100 : e >= 10 ? 0 : Math.round(100 * (1 - (e - 1.5) / 8.5));
   };
   for (const k of level.active) {
     // MID FREQ only matters when the mid band was actually changed
     if (k === 'freq' && fix.mid === 0) continue;
     if (k === 'freq') {
       const oct = Math.abs(Math.log2(answer.freq / fix.freq));
-      parts.freq = oct <= 1 / 6 ? 100 : oct >= 1 ? 0 : Math.round(100 * (1 - (oct - 1 / 6) / (5 / 6)));
+      parts.freq = oct <= 1 / 3 ? 100 : oct >= 1.5 ? 0 : Math.round(100 * (1 - (oct - 1 / 3) / (7 / 6)));
     } else {
       parts[k] = gainPct(answer[k], fix[k]);
     }

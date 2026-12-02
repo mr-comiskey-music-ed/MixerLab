@@ -63,7 +63,7 @@ export const QuizHeader: React.FC<{
         <div
           key={i}
           className={`h-1.5 flex-1 rounded-full ${
-            r === null ? (i === qIndex ? 'bg-orange-500' : 'bg-zinc-800') : r >= 100 ? 'bg-emerald-500' : r > 0 ? 'bg-amber-500' : 'bg-rose-500'
+            r === null ? (i === qIndex ? 'bg-orange-500' : 'bg-zinc-800') : r >= 90 ? 'bg-emerald-500' : r > 0 ? 'bg-amber-500' : 'bg-rose-500'
           }`}
         />
       ))}
@@ -107,7 +107,7 @@ export const LevelResults: React.FC<{
         <div
           key={i}
           className={`text-xs font-mono px-2.5 py-1.5 rounded border flex justify-between gap-2 ${
-            r.pct >= 100 ? 'border-emerald-800/60 text-emerald-200 bg-emerald-950/20' : r.pct > 0 ? 'border-amber-800/60 text-amber-200 bg-amber-950/20' : 'border-rose-900/60 text-rose-200 bg-rose-950/20'
+            r.pct >= 90 ? 'border-emerald-800/60 text-emerald-200 bg-emerald-950/20' : r.pct > 0 ? 'border-amber-800/60 text-amber-200 bg-amber-950/20' : 'border-rose-900/60 text-rose-200 bg-rose-950/20'
           }`}
         >
           <span>

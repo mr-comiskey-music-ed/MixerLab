@@ -70,6 +70,12 @@ Three sections, each 6 levels x 8 questions:
 - Freq Tweak: match an example using the app's channel EQ (analog for
   Q1-4, digital for Q5-8). Questions 7-8 change 2 bands. Any moved knob
   scores at least 20% on a question (so a minimal-effort level is 60%).
+  Scoring is generous: gains within 1.5 dB are full credit, fading to 0
+  at 10 dB off; MID FREQ within 1/3 octave, fading to 0 at 1.5 octaves.
+  LOW changes only go on parts with real bass (lowShare >= 0.3: drums,
+  bass, 808s, big synths, distorted guitar).
+- Space bar plays (and in Band ID / Tweak, stops) the audio in every
+  section; it must never press Next or Submit.
 - All three sections: finishing a level earns 50%, the other 50% is
   accuracy. Question draws are balanced so levels are equally hard for
   everyone (each answer equally often, values spread across the range).
@@ -106,6 +112,8 @@ Three sections, each 6 levels x 8 questions:
 - Teacher batch grading parses codes (they start with `ML3`) out of a
   pasted whole Google Classroom page (names, returns, other text), like
   SynthLab.
+- The Teacher Grading Desk sits behind a "Teacher Tools" button at the
+  bottom of Grade Report (closed by default, for everyone).
 - The grading desk opens on a class grid (student rows, one coloured
   cell per level, class average on top); a By Part table and a full
   report per student (with a dropdown to jump between students) too.

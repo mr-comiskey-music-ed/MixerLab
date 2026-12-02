@@ -101,7 +101,12 @@ export const FreqBandId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit }
     eqWizardPlayer.setWhich(w);
   };
   const flipKey = (w: 'A' | 'B') => () => !finished && flip(w);
-  useHotkeys({ ArrowLeft: flipKey('A'), ArrowRight: flipKey('B'), '<': flipKey('A'), '>': flipKey('B'), ',': flipKey('A'), '.': flipKey('B') });
+  const togglePlay = () => {
+    if (finished) return;
+    if (eqWizardPlayer.isPlaying) eqWizardPlayer.stopAll();
+    else play();
+  };
+  useHotkeys({ ' ': togglePlay, ArrowLeft: flipKey('A'), ArrowRight: flipKey('B'), '<': flipKey('A'), '>': flipKey('B'), ',': flipKey('A'), '.': flipKey('B') });
 
   const rows = level.cutsToo ? 2 : 1;
   const overlays: GeqOverlay[] = useMemo(() => {
@@ -189,7 +194,7 @@ export const FreqBandId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit }
         onStop={() => eqWizardPlayer.stopAll()}
         onWhich={flip}
       />
-      <KeyHint>← / → (or &lt; / &gt;) switch between ORIGINAL and CHANGED</KeyHint>
+      <KeyHint>Space bar plays / stops · ← / → (or &lt; / &gt;) switch between ORIGINAL and CHANGED</KeyHint>
 
       <GraphicEQ
         bands={GEQ_31}

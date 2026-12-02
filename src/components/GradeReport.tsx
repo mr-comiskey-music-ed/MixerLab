@@ -137,8 +137,9 @@ export const GradeReport: React.FC<GradeReportProps> = ({
   const [linkLevels, setLinkLevels] = useState<LevelMap>(() => (isEverything(assignment) ? {} : assignment.levels ?? {}));
   const [linkTitle, setLinkTitle] = useState<string>(assignment.title);
   const [linkCopied, setLinkCopied] = useState(false);
+  // The grading desk always starts tucked behind the Teacher Tools button, so students see only their own report
   const [teacherDeskOpen, setTeacherDeskOpen] = useState(false);
-  const showTeacherDesk = isEverything(assignment) || teacherDeskOpen;
+  const showTeacherDesk = teacherDeskOpen;
   const assignmentLink = linkItems.length ? buildAssignmentLink({ items: linkItems, title: linkTitle, levels: linkLevels }) : '';
   /** Levels ticked for an item in the link builder (no entry = all of them). */
   const linkLevelIds = (item: AssignmentItem) => linkLevels[item] ?? levelCatalog(item).map((l) => l.id);
@@ -433,13 +434,13 @@ export const GradeReport: React.FC<GradeReportProps> = ({
         )}
       </div>
 
-      {/* SECTION 2: TEACHER DESK (tucked away when a student opened an assignment link) */}
+      {/* SECTION 2: TEACHER DESK (always behind the Teacher Tools button) */}
       {!showTeacherDesk ? (
         <button
           onClick={() => setTeacherDeskOpen(true)}
-          className="self-center text-[11px] font-mono text-zinc-600 hover:text-zinc-400 underline"
+          className="self-center px-5 py-2.5 rounded-lg border border-purple-700/60 bg-zinc-900 hover:bg-zinc-800 text-purple-300 font-mono font-bold text-xs uppercase tracking-wider transition-colors"
         >
-          Teacher? Open the grading desk
+          🎓 Teacher Tools
         </button>
       ) : (
       <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-6 shadow-xl flex flex-col gap-5">
@@ -448,6 +449,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
             <span className="text-xs font-mono font-bold text-purple-400 uppercase">TEACHER GRADING DESK</span>
             <h2 className="text-2xl font-bold text-zinc-100 mt-0.5">ASSIGN & GRADE</h2>
           </div>
+          <div className="flex flex-wrap items-center gap-2">
           {readableRows.length > 0 && (
             <button
               onClick={handleExportCSV}
@@ -456,6 +458,13 @@ export const GradeReport: React.FC<GradeReportProps> = ({
               EXPORT CSV (GOOGLE SHEETS)
             </button>
           )}
+            <button
+              onClick={() => setTeacherDeskOpen(false)}
+              className="px-4 py-2 bg-zinc-800 hover:bg-zinc-750 text-zinc-300 font-mono font-bold text-xs rounded-lg border border-zinc-700 transition-colors"
+            >
+              HIDE TEACHER TOOLS
+            </button>
+          </div>
         </div>
 
         {/* Assignment link builder */}

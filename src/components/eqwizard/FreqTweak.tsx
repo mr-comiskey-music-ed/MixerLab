@@ -20,9 +20,10 @@ interface Props {
 
 const FIXED_MID_FREQ = 2500;
 
-// Which bands an instrument has enough sound in for a change to be heard
+// Which bands an instrument has enough sound in for a change to be heard. LOW needs real bass
+// (drums, bass, 808s, big synths, distorted guitar): at 0.12 a LOW change on guitars and pads was too subtle to hear.
 const canUseFor = (stem: StemClip) => (b: TweakBand) =>
-  b === 'low' ? stem.lowShare >= 0.12 : b === 'high' ? stem.highShare >= 0.003 : true;
+  b === 'low' ? stem.lowShare >= 0.3 : b === 'high' ? stem.highShare >= 0.003 : true;
 const freqRangeFor = (stem: StemClip): [number, number] =>
   stem.highShare < 0.001 ? [200, 800] : stem.lowShare < 0.05 ? [1500, 5000] : [250, 4000];
 
@@ -138,7 +139,12 @@ export const FreqTweak: React.FC<Props> = ({ levelIndex, best, onDone, onQuit })
     eqWizardPlayer.setWhich(w);
   };
   const flipKey = (w: 'A' | 'B') => () => !finished && flip(w);
-  useHotkeys({ ArrowLeft: flipKey('A'), ArrowRight: flipKey('B'), '<': flipKey('A'), '>': flipKey('B'), ',': flipKey('A'), '.': flipKey('B') });
+  const togglePlay = () => {
+    if (finished) return;
+    if (eqWizardPlayer.isPlaying) eqWizardPlayer.stopAll();
+    else play();
+  };
+  useHotkeys({ ' ': togglePlay, ArrowLeft: flipKey('A'), ArrowRight: flipKey('B'), '<': flipKey('A'), '>': flipKey('B'), ',': flipKey('A'), '.': flipKey('B') });
 
   const submitted = scores[qIndex] !== null;
   const result = round && submitted ? tweakScore(level, { ...knobs, freq: level.active.includes('freq') ? knobs.freq : FIXED_MID_FREQ }, round.question.fix) : null;
@@ -228,7 +234,7 @@ export const FreqTweak: React.FC<Props> = ({ levelIndex, best, onDone, onQuit })
             onStop={() => eqWizardPlayer.stopAll()}
             onWhich={flip}
           />
-          <KeyHint>← / → (or &lt; / &gt;) switch between TARGET and YOURS</KeyHint>
+          <KeyHint>Space bar plays / stops · ← / → (or &lt; / &gt;) switch between TARGET and YOURS</KeyHint>
           {round.question.multi && (
             <p className="text-xs font-bold text-amber-300 -mt-2 text-center">(More than one knob was changed.)</p>
           )}

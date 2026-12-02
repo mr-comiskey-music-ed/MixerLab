@@ -149,13 +149,7 @@ export const FreqId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit }) =>
     <div className="w-full max-w-5xl mx-auto bg-zinc-900 border border-zinc-800 rounded-2xl p-4 sm:p-6 flex flex-col gap-4">
       <QuizHeader section="Freq Tone ID" title={level.title} qIndex={qIndex} results={results} onQuit={onQuit} />
       {level.headphones && <HeadphonesNote />}
-      <div className="flex flex-wrap items-center gap-3">
-        <button
-          onClick={play}
-          className="px-6 py-3 rounded-xl bg-orange-500 hover:bg-orange-400 text-zinc-950 font-bold text-sm"
-        >
-          🔊 {eqWizardPlayer.isPlaying ? 'Playing…' : 'Play Tone'}
-        </button>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="text-sm text-zinc-300">{level.blurb} Click your answer on the EQ.</span>
         <KeyHint>Space bar plays the tone</KeyHint>
       </div>
@@ -170,6 +164,30 @@ export const FreqId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit }) =>
         height={level.kind === 'bands' ? 170 : 200}
       />
 
+      {/* Play Tone in the middle, Next on its own at the right, so the two are never mixed up */}
+      <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+        <span />
+        <button
+          onClick={play}
+          className="px-8 py-3 rounded-xl bg-orange-500 hover:bg-orange-400 text-zinc-950 font-bold text-sm"
+        >
+          🔊 {eqWizardPlayer.isPlaying ? 'Playing…' : 'Play Tone'}
+        </button>
+        <div className="flex justify-end">
+          <div className="pl-3 border-l border-zinc-700">
+            <button
+              onClick={goNext}
+              disabled={picked === null}
+              className={`px-6 py-2.5 rounded-xl font-bold text-sm ${
+                picked === null ? 'bg-zinc-800 text-zinc-600 cursor-not-allowed' : 'bg-zinc-100 text-zinc-950 hover:bg-white'
+              }`}
+            >
+              {qIndex < EQ_QUESTIONS - 1 ? 'Next →' : 'See Results →'}
+            </button>
+          </div>
+        </div>
+      </div>
+
       {picked !== null && (
         <div
           className={`rounded-lg border px-3 py-2.5 text-sm ${
@@ -180,18 +198,6 @@ export const FreqId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit }) =>
           <strong>{q.freq} Hz</strong>: {answerLabel(q.answer)}. Play it again to lock in the sound and train your ears.
         </div>
       )}
-
-      <div className="flex justify-end">
-        <button
-          onClick={goNext}
-          disabled={picked === null}
-          className={`px-6 py-2.5 rounded-xl font-bold text-sm ${
-            picked === null ? 'bg-zinc-800 text-zinc-600 cursor-not-allowed' : 'bg-zinc-100 text-zinc-950 hover:bg-white'
-          }`}
-        >
-          {qIndex < EQ_QUESTIONS - 1 ? 'Next →' : 'See Results →'}
-        </button>
-      </div>
     </div>
   );
 };
