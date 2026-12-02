@@ -13,11 +13,13 @@ interface Props {
   best: number;
   onDone: (pct: number, seconds: number) => void; // seconds this run took
   onQuit: () => void;
+  onNextLevel?: () => void; // the next assigned level not done yet
+  nextLevelLabel?: string;
 }
 
 const LOOP_FADE_SECONDS = 1.2; // fade in and out on every pass of the loop
 
-export const FreqBandId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit }) => {
+export const FreqBandId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit, onNextLevel, nextLevelLabel }) => {
   const level = FREQ_BAND_LEVELS[levelIndex];
   // Every song, in a fresh random order each time, so each level hears a mix of songs
   const shuffledSongs = () => [...BUILTIN_SONGS.map((s) => s.id)].sort(() => Math.random() - 0.5);
@@ -169,6 +171,8 @@ export const FreqBandId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit }
         }))}
         onRetry={retry}
         onBack={onQuit}
+        onNext={onNextLevel}
+        nextLabel={nextLevelLabel}
       />
     );
   }

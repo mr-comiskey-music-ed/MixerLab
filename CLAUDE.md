@@ -42,7 +42,12 @@ intention and explaining their choices.
   stored. Assignable items: Learn (Mixer Academy), each challenge type,
   and each EQ Wizard section, and within them individual levels
   (scenarios, Match references, EQ Wizard levels). Unassigned ones are
-  hidden from students. Grade is an even split across assigned parts
+  hidden from students. An assignment link shows a checklist bar under
+  the tabs (one checkbox chip per part, ticked when done, the next one
+  highlighted, a "Next: …" button that pulses once the current part is
+  done) and opens on the first part; Grade Report lists what's left.
+  EQ Wizard marks the "UP NEXT" level and results offer "Next: Level n".
+  Grade is an even split across assigned parts
   (weighting may change later).
 - Each part scores the average of the levels done; levels not done yet
   don't count against it, the part shows "4/6 done" instead. Learn is

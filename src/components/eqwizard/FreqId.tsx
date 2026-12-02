@@ -12,9 +12,11 @@ interface Props {
   best: number;
   onDone: (pct: number, seconds: number) => void; // seconds this run took
   onQuit: () => void;
+  onNextLevel?: () => void; // the next assigned level not done yet
+  nextLevelLabel?: string;
 }
 
-export const FreqId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit }) => {
+export const FreqId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit, onNextLevel, nextLevelLabel }) => {
   const level = FREQ_ID_LEVELS[levelIndex];
   const [questions, setQuestions] = useState(() => makeFreqIdQuestions(level, EQ_QUESTIONS));
   const [qIndex, setQIndex] = useState(0);
@@ -128,6 +130,8 @@ export const FreqId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit }) =>
         }
         onRetry={retry}
         onBack={onQuit}
+        onNext={onNextLevel}
+        nextLabel={nextLevelLabel}
       />
     );
   }

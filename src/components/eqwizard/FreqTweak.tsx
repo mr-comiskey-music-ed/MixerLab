@@ -16,6 +16,8 @@ interface Props {
   best: number;
   onDone: (pct: number, seconds: number) => void; // seconds this run took
   onQuit: () => void;
+  onNextLevel?: () => void; // the next assigned level not done yet
+  nextLevelLabel?: string;
 }
 
 const FIXED_MID_FREQ = 2500;
@@ -68,7 +70,7 @@ const changeSpecs = (fix: TweakSettings): FilterSpec[] => tweakEqSpecs(-fix.low,
 const fmt = (v: number) => `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`;
 const fmtHz = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(2)} kHz` : `${Math.round(v)} Hz`);
 
-export const FreqTweak: React.FC<Props> = ({ levelIndex, best, onDone, onQuit }) => {
+export const FreqTweak: React.FC<Props> = ({ levelIndex, best, onDone, onQuit, onNextLevel, nextLevelLabel }) => {
   const level = FREQ_TWEAK_LEVELS[levelIndex];
   const [stems, setStems] = useState<StemClip[] | null>(null);
   const [qIndex, setQIndex] = useState(0);
@@ -198,6 +200,8 @@ export const FreqTweak: React.FC<Props> = ({ levelIndex, best, onDone, onQuit })
         review={rounds.map((r, i) => ({ text: `${r.stem.stemName}: fix was ${describeFix(r.question.fix, r.question.bands)}`, pct: scores[i] ?? 0 }))}
         onRetry={retry}
         onBack={onQuit}
+        onNext={onNextLevel}
+        nextLabel={nextLevelLabel}
       />
     );
   }

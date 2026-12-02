@@ -88,7 +88,9 @@ export const LevelResults: React.FC<{
   extra?: React.ReactNode; // e.g. the everyone-on-MixerLab average and high score
   onRetry: () => void;
   onBack: () => void;
-}> = ({ section, title, score, accuracy, best, review, extra, onRetry, onBack }) => (
+  onNext?: () => void; // the next level not done yet, when there is one
+  nextLabel?: string;
+}> = ({ section, title, score, accuracy, best, review, extra, onRetry, onBack, onNext, nextLabel }) => (
   <div className="w-full max-w-xl mx-auto bg-zinc-900 border border-zinc-800 rounded-2xl p-6 flex flex-col items-center gap-4 text-center">
     <div className={`w-16 h-16 rounded-full flex items-center justify-center text-3xl ${score >= 70 ? 'bg-emerald-500' : 'bg-zinc-700'}`}>
       {score >= 70 ? '🏆' : '🎧'}
@@ -121,9 +123,19 @@ export const LevelResults: React.FC<{
       <button onClick={onBack} className="flex-1 py-3 rounded-xl border border-zinc-700 text-zinc-300 font-bold text-sm hover:bg-zinc-800">
         All Levels
       </button>
-      <button onClick={onRetry} className="flex-1 py-3 rounded-xl bg-orange-500 hover:bg-orange-400 text-zinc-950 font-bold text-sm">
+      <button
+        onClick={onRetry}
+        className={`flex-1 py-3 rounded-xl font-bold text-sm ${
+          onNext ? 'border border-zinc-700 text-zinc-300 hover:bg-zinc-800' : 'bg-orange-500 hover:bg-orange-400 text-zinc-950'
+        }`}
+      >
         Retry Level
       </button>
+      {onNext && (
+        <button onClick={onNext} className="flex-1 py-3 rounded-xl bg-orange-500 hover:bg-orange-400 text-zinc-950 font-bold text-sm">
+          Next: {nextLabel} ›
+        </button>
+      )}
     </div>
   </div>
 );

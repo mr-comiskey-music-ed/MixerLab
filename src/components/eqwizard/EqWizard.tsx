@@ -13,6 +13,9 @@ interface EqWizardProps {
   assignmentTitle: string;
   scores: EqWizardScores;
   onRecord: (section: EqSectionId, level: number, pct: number, seconds: number) => void;
+  section?: EqSectionId;                         // which section is open (App keeps it for the assignment checklist)
+  onSectionChange?: (id: EqSectionId) => void;
+  openRequest?: { id: EqSectionId; n: number } | null; // the checklist asked to open a section's level list
 }
 
 const LEVEL_INFO: Record<EqSectionId, { title: string; blurb: string; headphones?: boolean }[]> = {
@@ -28,10 +31,23 @@ const INTRO: Record<EqSectionId, string> = {
 };
 
 /** EQ Wizard: frequency ear training in three sections of six levels each. */
-export const EqWizard: React.FC<EqWizardProps> = ({ sections, levelIndexes, assignmentTitle, scores, onRecord }) => {
+export const EqWizard: React.FC<EqWizardProps> = ({ sections, levelIndexes, assignmentTitle, scores, onRecord, section: shown, onSectionChange, openRequest }) => {
   const visible = EQ_SECTIONS.filter((s) => sections.includes(s.id));
-  const [section, setSection] = useState<EqSectionId>(visible[0]?.id ?? 'freqid');
+  const [ownSection, setOwnSection] = useState<EqSectionId>(visible[0]?.id ?? 'freqid');
+  const section = shown && sections.includes(shown) ? shown : ownSection;
+  const setSection = (id: EqSectionId) => {
+    setOwnSection(id);
+    onSectionChange?.(id);
+  };
   const [level, setLevel] = useState<number | null>(null);
+
+  // The assignment checklist's "Next" opens a section's level list (leaving any level in progress)
+  useEffect(() => {
+    if (!openRequest) return;
+    eqWizardPlayer.stopAll();
+    setOwnSection(openRequest.id);
+    setLevel(null);
+  }, [openRequest]);
 
   // Stop any EQ Wizard audio when leaving the tab
   useEffect(() => () => eqWizardPlayer.stopAll(), []);
@@ -54,9 +70,26 @@ export const EqWizard: React.FC<EqWizardProps> = ({ sections, levelIndexes, assi
     return d.length ? Math.round(d.reduce((a, x) => a + x, 0) / d.length) : 0;
   };
 
+  // The first assigned level of this section not done yet, after the one just played (wrapping around)
+  const nextLevelAfter = (cur: number) => {
+    const lv = levelsOf(section);
+    const after = [...lv.filter((i) => i > cur), ...lv.filter((i) => i < cur)];
+    return after.find((i) => scores[section][i] < 0) ?? null;
+  };
+  const upNext = levelsOf(section).find((i) => scores[section][i] < 0) ?? null;
+
   if (level !== null) {
+    const nextLevel = nextLevelAfter(level);
     const common = {
       levelIndex: level,
+      onNextLevel:
+        nextLevel === null
+          ? undefined
+          : () => {
+              eqWizardPlayer.stopAll();
+              setLevel(nextLevel);
+            },
+      nextLevelLabel: nextLevel === null ? '' : `Level ${nextLevel + 1}`,
       best: Math.max(0, scores[section][level]),
       onDone: (pct: number, seconds: number) => onRecord(section, level, pct, seconds),
       onQuit: () => {
@@ -115,10 +148,15 @@ export const EqWizard: React.FC<EqWizardProps> = ({ sections, levelIndexes, assi
               <button
                 key={i}
                 onClick={() => setLevel(i)}
-                className="text-left bg-zinc-950 border border-zinc-800 hover:border-orange-500/70 rounded-xl p-4 flex flex-col gap-1.5 transition-colors"
+                className={`text-left bg-zinc-950 border hover:border-orange-500/70 rounded-xl p-4 flex flex-col gap-1.5 transition-colors ${
+                  i === upNext ? 'border-orange-500/80' : 'border-zinc-800'
+                }`}
               >
                 <div className="flex items-center justify-between">
-                  <span className="text-[10px] font-mono font-bold text-zinc-500">LEVEL {i + 1}</span>
+                  <span className="text-[10px] font-mono font-bold text-zinc-500">
+                    LEVEL {i + 1}
+                    {i === upNext && <span className="ml-2 text-orange-400">▶ UP NEXT</span>}
+                  </span>
                   <span className={`text-xs font-mono font-bold ${best >= 70 ? 'text-emerald-400' : best >= 0 ? 'text-amber-400' : 'text-zinc-600'}`}>
                     {best >= 0 ? `best ${best}%` : '—'}
                   </span>

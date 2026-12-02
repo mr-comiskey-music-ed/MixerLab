@@ -1,8 +1,9 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { ChannelSettings, MasterSettings, MyMix, ScenarioItem, TabId, ChallengeTabId, isChallengeTab, CHALLENGE_TABS, tabAccent, EqSectionId, EqWizardScores, emptyEqScores, EqWizardMeta, emptyEqMeta } from './types/audio';
+import { ChannelSettings, MasterSettings, MyMix, ScenarioItem, TabId, ChallengeTabId, isChallengeTab, CHALLENGE_TABS, tabAccent, EqSectionId, EqWizardScores, emptyEqScores, EqWizardMeta, emptyEqMeta, LEARN_STEPS } from './types/audio';
+import { AssignmentBar, AssignmentStep } from './components/AssignmentBar';
 import { EqWizard } from './components/eqwizard/EqWizard';
 import { GeqFoldout } from './components/GeqFoldout';
-import { readAssignmentFromUrl, isEverything, assignedLevels } from './utils/assignment';
+import { readAssignmentFromUrl, isEverything, assignedLevels, ASSIGNMENT_ITEMS } from './utils/assignment';
 import { audioEngine } from './audio/audioEngine';
 import { BUILTIN_SONGS, DEFAULT_SONG_ID } from './audio/songs';
 import { TransportHeader } from './components/TransportHeader';
@@ -499,12 +500,53 @@ export default function App() {
     setActiveTab(tab);
   };
 
-  // An assignment link opens straight onto the first assigned challenge
+  // ---------- Assignment checklist (only for assignment links) ----------
+  const showAssignment = !isEverything(assignment);
+  const [eqSection, setEqSection] = useState<EqSectionId>(visibleEqSections[0] ?? 'freqid');
+  const [eqOpen, setEqOpen] = useState<{ id: EqSectionId; n: number } | null>(null);
+  const goEqSection = (id: EqSectionId) => {
+    handleSelectTab('eqwizard');
+    setEqSection(id);
+    setEqOpen({ id, n: Date.now() });
+  };
+  const myMixWords = myMix?.explanation.trim() ? myMix.explanation.trim().split(/\s+/).length : 0;
+  const counted = (done: number, total: number) => ({ done: done >= total, count: total > 1 ? `${done}/${total}` : undefined });
+  const SHORT: Partial<Record<string, string>> = { learn: 'Learn', freqid: 'Tone ID', freqband: 'Band ID', freqtweak: 'Tweak' };
+  const assignmentSteps: AssignmentStep[] = !showAssignment
+    ? []
+    : [
+        ...ASSIGNMENT_ITEMS.filter(i => assignment.items.includes(i.id)).map((i): AssignmentStep => {
+          const label = i.label.replace(' (Learn)', '');
+          const base = { id: i.id, short: SHORT[i.id] ?? label, label };
+          if (i.id === 'learn')
+            return { ...base, ...counted(learnSteps.length, LEARN_STEPS), here: activeTab === 'learn', go: () => handleSelectTab('learn') };
+          if (i.id === 'freqid' || i.id === 'freqband' || i.id === 'freqtweak') {
+            const id = i.id;
+            const lv = eqLevelIndexes[id];
+            return {
+              ...base,
+              ...counted(lv.filter(l => eqScores[id][l] >= 0).length, lv.length),
+              here: activeTab === 'eqwizard' && eqSection === id,
+              go: () => goEqSection(id)
+            };
+          }
+          const tab = i.id as ChallengeTabId;
+          const status =
+            tab === 'scenarios'
+              ? counted(assignedScenarios.filter(sc => (scenariosCompleted[sc.id] || 0) >= 100).length, assignedScenarios.length)
+              : tab === 'match'
+                ? counted(assignedReferences.filter(p => matchScores[p.id] !== undefined).length, assignedReferences.length)
+                : tab === 'whatchanged'
+                  ? { done: whatChangedFinished }
+                  : { done: myMixWords >= MY_MIX_MIN_WORDS };
+          return { ...base, ...status, here: activeTab === tab, go: () => handleSelectTab(tab) };
+        }),
+        { id: 'turnin', short: 'Turn In', label: 'Turn it in (Grade Report)', done: false, here: activeTab === 'grades', go: () => handleSelectTab('grades') }
+      ];
+
+  // An assignment link opens straight onto its first part (Learn first, when it's assigned)
   useEffect(() => {
-    if (!isEverything(assignment)) {
-      if (visibleChallenges.length) handleSelectTab(visibleChallenges[0].id);
-      else if (visibleEqSections.length) handleSelectTab('eqwizard');
-    }
+    if (!isEverything(assignment) && assignmentSteps.length) assignmentSteps[0].go();
   }, []);
 
   // Global Spacebar hotkey for Play / Pause
@@ -614,12 +656,16 @@ export default function App() {
         <RestorePrompt savedAt={restoreOffer.savedAt} onRestore={handleRestore} onStartFresh={handleStartFresh} />
       )}
 
+      {showAssignment && (
+        <AssignmentBar title={assignment.title || 'Your assignment'} steps={assignmentSteps} />
+      )}
+
       <main className="flex-1 p-4 flex flex-col justify-start">
         {/* CHALLENGES SUB-TABS */}
         {isChallengeTab(activeTab) && (
           <ChallengeTabs
             tabs={visibleChallenges}
-            assignmentTitle={isEverything(assignment) && !assignment.title ? '' : assignment.title || 'Your assignment'}
+            assignmentTitle={isEverything(assignment) && assignment.title ? assignment.title : ''}
             active={activeTab}
             onSelect={handleSelectTab}
             progress={{
@@ -751,7 +797,10 @@ export default function App() {
           <EqWizard
             sections={visibleEqSections}
             levelIndexes={eqLevelIndexes}
-            assignmentTitle={isEverything(assignment) && !assignment.title ? '' : assignment.title || 'Your assignment'}
+            section={eqSection}
+            onSectionChange={setEqSection}
+            openRequest={eqOpen}
+            assignmentTitle={isEverything(assignment) && assignment.title ? assignment.title : ''}
             scores={eqScores}
             onRecord={(section, level, pct, seconds) => {
               const prevBest = eqScores[section][level];
@@ -783,6 +832,7 @@ export default function App() {
             eqScores={eqScores}
             eqMeta={eqMeta}
             assignment={assignment}
+            assignmentSteps={assignmentSteps}
             onListenToMix={handleListenToStudentMix}
           />
         )}

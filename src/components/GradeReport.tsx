@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { AssignmentStep, ReportSteps } from './AssignmentBar';
 import { ChannelSettings, MasterSettings, MyMix, StudentSubmission, EqWizardScores, EqWizardMeta, LEARN_STEPS } from '../types/audio';
 import { BUILTIN_SONGS } from '../audio/songs';
 import { summarizeMixChanges } from '../utils/mixChanges';
@@ -21,6 +22,7 @@ interface GradeReportProps {
   eqMeta: EqWizardMeta;
   assignment: Assignment;
   onListenToMix: (mix: MyMix) => void;
+  assignmentSteps?: AssignmentStep[]; // assignment links only: the checklist, so the report can say what's left
 }
 
 interface VerifiedRow {
@@ -103,6 +105,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
   eqScores,
   eqMeta,
   assignment,
+  assignmentSteps,
   onListenToMix
 }) => {
   const learnCompleted = learnSteps.length >= LEARN_STEPS;
@@ -359,6 +362,8 @@ export const GradeReport: React.FC<GradeReportProps> = ({
           </div>
           <span className={`text-2xl font-mono font-extrabold ${totalGradeColor(compositeGrade)}`}>{compositeGrade}%</span>
         </div>
+
+        {assignmentSteps && assignmentSteps.length > 0 && <ReportSteps steps={assignmentSteps} />}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="flex flex-col gap-1">
