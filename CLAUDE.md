@@ -146,3 +146,6 @@ Three sections, each 6 levels x 8 questions:
 ## Working style
 Start from the teaching goal, then shape features around it. Suggest
 ideas and angles before building. Ask before big changes.
+- After each change, commit and push to the working branch, and add
+  any new decisions to CLAUDE.md, so nothing is lost if the session is
+  cleared. Merging to main still waits for my OK.
