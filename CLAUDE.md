@@ -155,9 +155,12 @@ A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
   console once the card scrolls away. Learn pins the lesson card on lg+
   and scrolls the step's spotlighted part of the strip into view.
   Mix Console and My Mix keep all 6 channels.
-- Grade Report ending: keep the score (students are curious) but add
-  something qualitative. Grading harshness has only been tuned in EQ
-  Wizard so far.
+- Grade Report ending (done): a "What you did" panel
+  (`src/utils/workSummary.ts`) lists the student's own work in plain
+  sentences (scenarios fixed, best runs, My Mix pans/EQ/FX and the start
+  of their explanation) above the name and GENERATE button; "Score by
+  part" comes after. The code turns amber "Out of date" once work or
+  name changes. Grading harshness has only been tuned in EQ Wizard.
 - Teacher desk stays tucked behind the "Teacher Tools" button.
 - Meter colours are the primary colours. Other console colours may
   appear elsewhere if they don't feel disconnected; fuchsia/sky/purple
@@ -184,9 +187,6 @@ A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
 ## Wanted, not done yet
 - Merge the `touch-hold-to-grab` branch once tested on a touch device
 - Rest of the Dec 2026 design review (full list in `.impeccable/critique/`):
-  2. Grade Report ending: keep the score, add a short summary of the
-     student's own choices before the code; mark a code "out of date"
-     once more work is done; tidy the parts grid so GENERATE is higher.
   3. Teacher desk: put the desk first (collapse the student report)
      when Teacher Tools is open; say which pasted ML3 lines couldn't be
      read; sticky first column / scroll cue on the class grid.

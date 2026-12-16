@@ -3,6 +3,7 @@ import { AssignmentStep, ReportSteps } from './AssignmentBar';
 import { ChannelSettings, MasterSettings, MyMix, StudentSubmission, EqWizardScores, EqWizardMeta, LEARN_STEPS } from '../types/audio';
 import { BUILTIN_SONGS } from '../audio/songs';
 import { summarizeMixChanges } from '../utils/mixChanges';
+import { workSummary } from '../utils/workSummary';
 import { encodeSubmission, decodeSubmission, extractCodes } from '../utils/submissionCodec';
 import { announce } from '../utils/announce';
 import {
@@ -135,6 +136,11 @@ export const GradeReport: React.FC<GradeReportProps> = ({
   const myGrade = computeGrade(myScores, myMix, assignment);
   const compositeGrade = myGrade.total;
   const assigned = (item: AssignmentItem) => assignment.items.includes(item);
+  const workLines = workSummary(myGrade.parts, { whatChangedBest, myMix: assigned('mymix') ? myMix : null });
+  // The code is a snapshot: once the student does more (or changes their name), say it's out of date.
+  const workKey = JSON.stringify([studentName.trim(), scenariosCompleted, whatChangedBest, matchScores, learnSteps, eqScores, assigned('mymix') ? myMix : null]);
+  const [codeKey, setCodeKey] = useState('');
+  const codeIsStale = !!generatedCode && codeKey !== workKey;
 
   // Teacher: assignment link builder
   const [linkItems, setLinkItems] = useState<AssignmentItem[]>(() => (isEverything(assignment) ? [] : assignment.items));
@@ -182,6 +188,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
     }
     setCodeError('');
     setGeneratedCode(await encodeSubmission(buildMySubmission()));
+    setCodeKey(workKey);
     announce('Your submission code is ready. Use Copy Code, then paste it into Google Classroom.');
     setCopied(false);
   };
@@ -380,6 +387,19 @@ export const GradeReport: React.FC<GradeReportProps> = ({
 
         {assignmentSteps && assignmentSteps.length > 0 && <ReportSteps steps={assignmentSteps} />}
 
+        {workLines.length > 0 && (
+          <div className="flex flex-col gap-2 rounded-lg border border-zinc-800 bg-zinc-950 p-4">
+            <span className="text-xs font-mono font-bold text-meter-400 uppercase">What you did</span>
+            <ul className="flex flex-col gap-1.5">
+              {workLines.map((line, i) => (
+                <li key={i} className="font-mono text-[13px] leading-relaxed text-zinc-200">
+                  {line}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="flex flex-col gap-1">
             <label className="text-xs font-mono text-zinc-400 font-semibold uppercase">Your Name</label>
@@ -392,24 +412,6 @@ export const GradeReport: React.FC<GradeReportProps> = ({
             />
           </div>
         </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 bg-zinc-950 p-4 rounded-lg border border-zinc-800 text-xs font-mono">
-          {myGrade.parts.map((part) => (
-            <div key={part.id} className={part.levels.length > 1 && part.id !== 'learn' ? 'col-span-2' : ''}>
-              <span className="text-zinc-500">{part.label}:</span>
-              <div className={`text-sm font-bold mt-1 ${part.percent >= 100 ? 'text-emerald-400' : part.percent > 0 ? 'text-zinc-200' : 'text-amber-400'}`}>
-                {part.percent}%
-              </div>
-              <span className="text-[11px] text-zinc-500">{part.detail}</span>
-              <LevelChips part={part} compact />
-            </div>
-          ))}
-        </div>
-        <p className="text-[11px] font-mono text-zinc-500 -mt-2">
-          Your grade is an even split across {myGrade.parts.length === 1 ? 'this part' : `these ${myGrade.parts.length} parts`}.
-          {' '}Each part is the average of the levels you've done; "4/6 done" shows how many you've finished.
-          {assigned('mymix') && ' My Mix counts as done once you write at least 40 words; your teacher will also listen to it.'}
-        </p>
 
         <div className="flex flex-wrap items-center gap-3">
           <button
@@ -428,10 +430,15 @@ export const GradeReport: React.FC<GradeReportProps> = ({
         </div>
 
         {generatedCode && (
-          <div className="flex flex-col gap-2 bg-zinc-950 p-4 rounded-lg border border-emerald-500/50">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-mono text-emerald-400 font-bold">
-                ✓ YOUR SUBMISSION CODE ({generatedCode.length} characters)
+          <div className={`flex flex-col gap-2 bg-zinc-950 p-4 rounded-lg border ${codeIsStale ? 'border-amber-500/60' : 'border-emerald-500/50'}`}>
+            {codeIsStale && (
+              <p className="font-mono text-[12px] font-bold text-amber-300">
+                Out of date: your work or name changed after you made this code. Generate a new one before you turn it in.
+              </p>
+            )}
+            <div className={`flex items-center justify-between gap-2 ${codeIsStale ? 'opacity-50' : ''}`}>
+              <span className={`text-xs font-mono font-bold ${codeIsStale ? 'text-zinc-400' : 'text-emerald-400'}`}>
+                {codeIsStale ? 'OLD CODE' : '✓ YOUR SUBMISSION CODE'} ({generatedCode.length} characters)
               </span>
               <button
                 onClick={handleCopy}
@@ -444,7 +451,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
               readOnly
               value={generatedCode}
               rows={3}
-              className="w-full bg-zinc-900 border border-zinc-800 rounded p-2 text-[10px] font-mono text-zinc-400 break-all select-all resize-none"
+              className={`w-full bg-zinc-900 border border-zinc-800 rounded p-2 text-[10px] font-mono text-zinc-400 break-all select-all resize-none ${codeIsStale ? 'opacity-50' : ''}`}
             />
             <span className="text-[10px] font-mono text-zinc-500">
               Paste this whole code into your Google Classroom assignment. If you keep working, generate a new code
@@ -452,6 +459,25 @@ export const GradeReport: React.FC<GradeReportProps> = ({
             </span>
           </div>
         )}
+        <span className="text-xs font-mono font-bold text-zinc-400 uppercase -mb-2">Score by part</span>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 bg-zinc-950 p-4 rounded-lg border border-zinc-800 text-xs font-mono">
+          {myGrade.parts.map((part) => (
+            <div key={part.id} className={part.levels.length > 1 && part.id !== 'learn' ? 'col-span-2' : ''}>
+              <span className="text-zinc-500">{part.label}:</span>
+              <div className={`text-sm font-bold mt-1 ${part.percent >= 100 ? 'text-emerald-400' : part.percent > 0 ? 'text-zinc-200' : 'text-amber-400'}`}>
+                {part.percent}%
+              </div>
+              <span className="text-[11px] text-zinc-500">{part.detail}</span>
+              <LevelChips part={part} compact />
+            </div>
+          ))}
+        </div>
+        <p className="text-[11px] font-mono text-zinc-500 -mt-2">
+          Your grade is an even split across {myGrade.parts.length === 1 ? 'this part' : `these ${myGrade.parts.length} parts`}.
+          {' '}Each part is the average of the levels you've done; "4/6 done" shows how many you've finished.
+          {assigned('mymix') && ' My Mix counts as done once you write at least 40 words; your teacher will also listen to it.'}
+        </p>
+
       </div>
 
       {/* SECTION 2: TEACHER DESK (always behind the Teacher Tools button) */}
