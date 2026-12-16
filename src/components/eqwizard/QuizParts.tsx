@@ -38,16 +38,27 @@ export const QuizHeader: React.FC<{
   qIndex: number;
   results: (number | null)[];
   onQuit: () => void;
-}> = ({ section, title, qIndex, results, onQuit }) => (
+}> = ({ section, title, qIndex, results, onQuit }) => {
+  // Quitting mid-run throws the run away, so ask once answers have been given.
+  const [confirming, setConfirming] = React.useState(false);
+  const started = results.some((r) => r !== null);
+  return (
   <div className="flex flex-col gap-3">
+    {confirming && (
+      <div role="alertdialog" aria-label="Quit this level?" className="flex flex-wrap items-center gap-2 rounded-lg border border-orange-500/50 bg-orange-950/30 px-3 py-2">
+        <span className="flex-1 min-w-[12rem] font-mono text-[12px] text-zinc-200">Quit this level? This run won't be saved.</span>
+        <button onClick={onQuit} className="px-3 py-1.5 rounded-md bg-zinc-100 hover:bg-white text-zinc-950 font-mono text-xs font-bold">Quit</button>
+        <button autoFocus onClick={() => setConfirming(false)} className="px-3 py-1.5 rounded-md border border-zinc-600 text-zinc-200 hover:bg-zinc-800 font-mono text-xs font-bold">Keep going</button>
+      </div>
+    )}
     <div className="flex items-center justify-between gap-3">
       <div className="flex items-center gap-3">
         <button
-          onClick={onQuit}
-          className="w-9 h-9 rounded-full bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-bold"
-          title="Back to levels"
+          onClick={() => (started ? setConfirming(true) : onQuit())}
+          className="h-9 px-3 rounded-full bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-mono text-xs font-bold whitespace-nowrap"
+          title="Back to the levels"
         >
-          ✕
+          ✕ Quit level
         </button>
         <div>
           <span className="text-[10px] font-mono font-bold text-orange-400 uppercase">{section}</span>
@@ -69,7 +80,8 @@ export const QuizHeader: React.FC<{
       ))}
     </div>
   </div>
-);
+  );
+};
 
 export const HeadphonesNote: React.FC = () => (
   <div className="text-xs font-mono text-amber-300 bg-amber-950/30 border border-amber-800/50 rounded-lg px-3 py-2">

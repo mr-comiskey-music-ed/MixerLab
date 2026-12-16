@@ -59,6 +59,8 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
     return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}.${tenths}`;
   };
 
+  const ownPlayButton = activeTab === 'learn' || activeTab === 'whatchanged' || activeTab === 'match';
+
   return (
     <header className="w-full bg-zinc-950 border-b border-zinc-800 shadow-md flex flex-col gap-2 p-3">
       {/* Top Row: Title, Mode Toggles */}
@@ -72,7 +74,7 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
               <LogoWordmark height={30} className="h-6 sm:h-[30px] w-auto" />
             </h1>
             <span className="text-zinc-600 text-xs sm:text-sm hidden sm:inline select-none leading-none">|</span>
-            <p className="text-[11px] sm:text-xs text-zinc-400 font-mono tracking-normal leading-none pb-0.5">
+            <p className="hidden md:block text-xs text-zinc-400 font-mono tracking-normal leading-none pb-0.5">
               Mixing Console Simulator & Training Lab
             </p>
           </div>
@@ -94,6 +96,7 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
               }
             }}
           />
+          {activeTab === 'console' && (
           <button
             onClick={() => multiFileInputRef.current?.click()}
             className="hidden md:inline-flex px-2.5 py-1.5 rounded bg-zinc-900 hover:bg-zinc-800 text-zinc-300 text-xs font-mono border border-zinc-700 transition-colors cursor-pointer"
@@ -101,6 +104,7 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
           >
             LOAD MULTITRACK
           </button>
+          )}
 
           {/* Console View Switcher: Analog vs Digital */}
           {activeTab !== 'grades' && (
@@ -136,7 +140,7 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
       {/* Middle Row: Transport Bar & Navigation Tabs */}
       <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5 pt-2 border-t border-zinc-850">
         {/* Navigation Tabs (horizontally scrollable on mobile) */}
-        <nav className="flex items-center gap-1 overflow-x-auto pb-1 md:pb-0 scrollbar-none shrink-0">
+        <nav className="flex flex-wrap md:flex-nowrap items-center gap-1 md:overflow-x-auto pb-1 md:pb-0 scrollbar-none shrink-0">
           {[
             { id: 'learn', label: 'LEARN' },
             { id: 'console', label: 'MIX CONSOLE' },
@@ -152,7 +156,7 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
                   key={tab.id}
                   data-accent={tabAccent(tab.id as TabId | 'challenges')}
                   onClick={() => onSelectTab(tab.id as TabId | 'challenges')}
-                  className={`flex items-center gap-1.5 px-3 py-1 rounded-lg font-display text-[15px] font-bold tracking-wider whitespace-nowrap transition-all shrink-0 ${
+                  className={`flex items-center gap-1.5 px-3 py-1 pointer-coarse:py-2 rounded-lg font-display text-[15px] font-bold tracking-wider whitespace-nowrap transition-all shrink-0 ${
                     isActive
                       ? 'bg-meter-500 text-zinc-950 shadow-md'
                       : 'text-zinc-400 hover:text-meter-300 hover:bg-zinc-900'
@@ -167,8 +171,8 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
         </nav>
 
         {/* Synchronized Transport Controls (wrapping on mobile).
-            Hidden in EQ Wizard, which has its own play buttons and clips. */}
-        {activeTab !== 'eqwizard' && (
+            Hidden in EQ Wizard (its own clips) and Grade Report (nothing to play). */}
+        {activeTab !== 'eqwizard' && activeTab !== 'grades' && (
         <div className="flex flex-wrap items-center gap-2 bg-zinc-900/90 px-2.5 py-1.5 rounded-lg border border-zinc-800">
           {/* Song Selector */}
           <select
@@ -185,12 +189,13 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
             ))}
           </select>
 
-          {/* Transport Buttons */}
+          {/* Transport Buttons (not on screens with their own big PLAY button; Space still plays) */}
+          {!ownPlayButton && (
           <div className="flex items-center gap-1.5">
             {isPlaying ? (
               <button
                 onClick={onPause}
-                className="w-8 h-8 rounded bg-amber-500 hover:bg-amber-400 text-zinc-950 font-mono font-bold text-xs flex items-center justify-center transition-colors shadow-sm"
+                className="w-8 h-8 pointer-coarse:w-10 pointer-coarse:h-10 rounded bg-amber-500 hover:bg-amber-400 text-zinc-950 font-mono font-bold text-xs flex items-center justify-center transition-colors shadow-sm"
                 title="Pause"
               >
                 ❚❚
@@ -198,7 +203,7 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
             ) : (
               <button
                 onClick={onPlay}
-                className="w-8 h-8 rounded bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-mono font-bold text-xs flex items-center justify-center transition-colors shadow-sm"
+                className="w-8 h-8 pointer-coarse:w-10 pointer-coarse:h-10 rounded bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-mono font-bold text-xs flex items-center justify-center transition-colors shadow-sm"
                 title="Play"
               >
                 ▶
@@ -207,12 +212,13 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
 
             <button
               onClick={onStop}
-              className="w-8 h-8 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-mono font-bold text-xs flex items-center justify-center transition-colors border border-zinc-700 shadow-sm"
+              className="w-8 h-8 pointer-coarse:w-10 pointer-coarse:h-10 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-mono font-bold text-xs flex items-center justify-center transition-colors border border-zinc-700 shadow-sm"
               title="Stop"
             >
               ■
             </button>
           </div>
+          )}
 
           {/* Timecode Readout */}
           <div className="text-xs font-mono font-bold tabular-nums text-meter-400 bg-zinc-950 px-2 py-1 rounded border border-zinc-850">

@@ -37,7 +37,7 @@ export const AssignmentBar: React.FC<{ title: string; steps: AssignmentStep[] }>
         </span>
         {/* Phones: just "Step 2 of 5" */}
         <span className="sm:hidden text-[11px] font-mono font-bold text-zinc-300">
-          {doneN === work.length ? '✓ All done' : `Step ${doneN + 1} of ${work.length}`}
+          {doneN === work.length ? '✓ All done' : `Step ${doneN + 1} of ${work.length}${next && next.id !== 'turnin' ? `: ${next.short}` : ''}`}
         </span>
         <div className="hidden sm:flex flex-wrap items-center gap-1">
           {steps.map((s, i) => {

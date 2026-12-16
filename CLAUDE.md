@@ -187,18 +187,30 @@ A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
   `:focus-visible` ring in the tab's meter colour replaces per-element
   `focus:outline-none`. Pulse animations stop under reduced motion.
   Learn shows "Finish TRY IT to continue" beside a grey NEXT.
+- Header (done): LOAD MULTITRACK only on Mix Console; tagline hidden
+  below md; transport hidden on Grade Report and EQ Wizard; header
+  play/stop hidden on Learn, What Changed? and Match the Mix (they have
+  their own PLAY; Space still plays; song menu and scrubber stay). Tabs
+  wrap to two rows on phones instead of scrolling; tabs and transport
+  buttons get bigger on touch screens (`pointer-coarse:`).
+- Mix Console shows a dismissable "New here? Start with LEARN" banner
+  when there's no assignment and no Learn step is done.
+- A new My Mix opened from Match the Mix or What Changed? starts on
+  Card Game, not the other challenge's song.
+- Phone assignment bar reads "Step 1 of 3: Learn".
+- EQ Wizard's close button says "✕ Quit level" and asks first once an
+  answer has been given.
+- EQ Wizard and Grade Report are lazy-loaded (main bundle ~466 kB).
 
 ## Wanted, not done yet
 - Merge the `touch-hold-to-grab` branch once tested on a touch device
-- Rest of the Dec 2026 design review (full list in `.impeccable/critique/`):
-  4. Smaller ones: first visit lands on Learn (or a "New here? Start
-     with LEARN" banner); hide the header transport on Grade Report and
-     on screens with their own Play; LOAD MULTITRACK only on Mix
-     Console; My Mix shouldn't inherit Match the Mix's song; phone
-     assignment bar shows the next part's name; tab strip scroll cue on
-     phones; `?l=` scenario numbers match the on-screen order; EQ
-     Wizard's ✕ says "Quit level" and confirms mid-run; larger touch
-     targets; lazy-load EQ Wizard and the teacher desk.
+- Decide: `?l=` scenario ids are internal ids, not the on-screen #1-10
+  (e.g. `s1.2` gives #4 and #1). Left alone because changing it would
+  break links already posted; the link builder is unaffected.
+- Decide: first visit still opens on Mix Console with a "New here?"
+  banner pointing to Learn. Switch the default tab to Learn if preferred.
+- Console button touch sizes are untouched; revisit with the
+  `touch-hold-to-grab` merge.
 
 ## Working style
 Start from the teaching goal, then shape features around it. Suggest

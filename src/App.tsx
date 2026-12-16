@@ -1,7 +1,6 @@
-import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from 'react';
 import { ChannelSettings, MasterSettings, MyMix, ScenarioItem, TabId, ChallengeTabId, isChallengeTab, CHALLENGE_TABS, tabAccent, EqSectionId, EqWizardScores, emptyEqScores, EqWizardMeta, emptyEqMeta, LEARN_STEPS } from './types/audio';
 import { AssignmentBar, AssignmentStep } from './components/AssignmentBar';
-import { EqWizard } from './components/eqwizard/EqWizard';
 import { GeqFoldout } from './components/GeqFoldout';
 import { readAssignmentFromUrl, isEverything, assignedLevels, ASSIGNMENT_ITEMS } from './utils/assignment';
 import { audioEngine } from './audio/audioEngine';
@@ -15,11 +14,15 @@ import { WhatChanged, WHAT_CHANGED_QUESTIONS, WHAT_CHANGED_SONG_ID } from './com
 import { ChallengeTabs } from './components/ChallengeTabs';
 import { MatchTheMix, REFERENCE_PROFILES, ReferenceProfile, buildReferenceMix } from './components/MatchTheMix';
 import { MyMix as MyMixPanel, MY_MIX_MIN_WORDS } from './components/MyMix';
-import { GradeReport } from './components/GradeReport';
 import { LearnMixer } from './components/LearnMixer';
 import { makeDefaultChannels, makeDefaultMaster } from './utils/mixDefaults';
 import { type WorkSnapshot, hasWork, loadSaved, writeSaved, clearSaved } from './utils/autosave';
 import { SaveIndicator, RestorePrompt, type SaveStatus } from './components/AutosaveUI';
+
+// Loaded only when first opened, so the console starts faster on Chromebooks.
+const EqWizard = lazy(() => import('./components/eqwizard/EqWizard').then((m) => ({ default: m.EqWizard })));
+const GradeReport = lazy(() => import('./components/GradeReport').then((m) => ({ default: m.GradeReport })));
+const TabLoading = () => <p className="w-full text-center py-16 font-mono text-xs text-zinc-400">Loading…</p>;
 
 type MixState = { channels: ChannelSettings[]; master: MasterSettings };
 
@@ -32,6 +35,7 @@ export default function App() {
   const [duration, setDuration] = useState<number>(8.0);
   const [consoleView, setConsoleView] = useState<'analog' | 'digital'>('analog');
   const [activeTab, setActiveTab] = useState<TabId>('console');
+  const [newHereDismissed, setNewHereDismissed] = useState(false);
 
   // The assignment comes from the link the teacher posted (no ?a= means everything).
   // Unassigned challenges are hidden.
@@ -412,9 +416,13 @@ export default function App() {
       if (myMix.songId !== currentSongId) handleSelectSong(myMix.songId);
       loadMixIntoConsole({ channels: myMix.channels, master: myMix.master });
     } else {
-      const fresh = { channels: makeDefaultChannels(currentSongId), master: makeDefaultMaster() };
+      // A new My Mix shouldn't inherit the song another challenge picked (Match the Mix, What Changed?):
+      // start on the default song; the student can still pick another from the song menu.
+      const songId = activeTab === 'match' || activeTab === 'whatchanged' ? DEFAULT_SONG_ID : currentSongId;
+      if (songId !== currentSongId) handleSelectSong(songId);
+      const fresh = { channels: makeDefaultChannels(songId), master: makeDefaultMaster() };
       loadMixIntoConsole(fresh);
-      setMyMix({ songId: currentSongId, ...fresh, explanation: '' });
+      setMyMix({ songId, ...fresh, explanation: '' });
     }
   };
 
@@ -717,6 +725,27 @@ export default function App() {
         {/* MIX CONSOLE (ANALOG / DIGITAL) */}
         {activeTab === 'console' && (
           <div className="w-full flex flex-col items-center">
+            {/* First visit (no assignment, no Learn steps yet): point new students at Learn */}
+            {isEverything(assignment) && learnSteps.length === 0 && !newHereDismissed && (
+              <div className="w-full max-w-6xl flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-meter-500/40 bg-meter-500/10 px-4 py-3">
+                <p className="flex-1 min-w-[14rem] font-mono text-[13px] text-zinc-200">
+                  <strong className="text-meter-300">New here?</strong> Start with LEARN: 11 short steps on what each control does, then come back and mix.
+                </p>
+                <button
+                  onClick={() => handleSelectTab('learn')}
+                  className="px-4 py-2 rounded-lg bg-meter-500 hover:bg-meter-400 text-zinc-950 font-mono text-xs font-bold transition-colors"
+                >
+                  Start with LEARN ›
+                </button>
+                <button
+                  onClick={() => setNewHereDismissed(true)}
+                  aria-label="Hide this tip"
+                  className="w-9 h-9 grid place-items-center rounded-lg text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 font-mono transition-colors"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
             {renderConsoleBay()}
           </div>
         )}
@@ -797,6 +826,7 @@ export default function App() {
 
         {/* EQ WIZARD (frequency ear training) */}
         {activeTab === 'eqwizard' && (
+          <Suspense fallback={<TabLoading />}>
           <EqWizard
             sections={visibleEqSections}
             levelIndexes={eqLevelIndexes}
@@ -822,10 +852,12 @@ export default function App() {
               });
             }}
           />
+          </Suspense>
         )}
 
         {/* GRADE REPORT & TEACHER BATCH GRADING */}
         {activeTab === 'grades' && (
+          <Suspense fallback={<TabLoading />}>
           <GradeReport
             scenariosCompleted={scenariosCompleted}
             whatChangedBest={whatChangedBest}
@@ -838,6 +870,7 @@ export default function App() {
             assignmentSteps={assignmentSteps}
             onListenToMix={handleListenToStudentMix}
           />
+          </Suspense>
         )}
       </main>
 
