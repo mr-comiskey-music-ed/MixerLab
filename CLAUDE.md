@@ -148,10 +148,13 @@ A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
 - Console strip uses `safe center` so channel 1 is reachable on phones.
 - Leave the small 8-10px console lettering and the purple/indigo knob
   colours as they are.
-- Lesson-sized console is being explored: Learn may show fewer strips
-  as long as it clearly shows what the step needs; Scenarios could drop
-  to 3 channels but students should still look around to find the
-  problem. Mix Console and My Mix keep all 6.
+- Chromebook layout (built): Scenarios keep all 6 channels so students
+  look around; on wide screens (lg+) the scenario card is pinned in a
+  left column beside the console, and the 10 scenario buttons are a
+  ‹ dropdown › picker. On narrow screens a slim task bar pins over the
+  console once the card scrolls away. Learn pins the lesson card on lg+
+  and scrolls the step's spotlighted part of the strip into view.
+  Mix Console and My Mix keep all 6 channels.
 - Grade Report ending: keep the score (students are curious) but add
   something qualitative. Grading harshness has only been tuned in EQ
   Wizard so far.

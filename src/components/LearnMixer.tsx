@@ -225,6 +225,17 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
     if (currentStep > 1) setCurrentStep(currentStep - 1);
   };
 
+  // When a step opens on a wide screen, scroll its spotlighted part of the strip into view
+  // (the lesson card is pinned, so it stays readable next to it).
+  const hardwareRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!window.matchMedia('(min-width: 1024px)').matches) return;
+    const spot = hardwareRef.current?.querySelector<HTMLElement>('.ring-2');
+    if (!spot) return;
+    const r = spot.getBoundingClientRect();
+    if (r.top < 0 || r.bottom > window.innerHeight) spot.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [currentStep]);
+
   /*
    * The 11 Learn steps. Channel 1 (Card Game's drums, or a noise test signal) is the practice channel.
    * Keep text short and plain: what it is, the few facts that matter, one thing to try, one tip.
@@ -969,14 +980,14 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
         <div className="lg:hidden">{sourcePicker}</div>
         <div className={`grid gap-2 sm:gap-4 items-start lg:grid-cols-12 ${currentStep === 9 ? 'grid-cols-1' : 'grid-cols-[7rem_minmax(0,1fr)]'}`}>
           {/* Hardware: Channel 1, or the master section on step 9 */}
-          <div className="lg:col-span-5 self-stretch">
+          <div ref={hardwareRef} className="lg:col-span-5 self-stretch">
             <div className="sticky top-2 lg:static flex flex-col items-center gap-2">
               <div className="hidden lg:block w-full">{sourcePicker}</div>
               {currentStep === 9 ? renderMasterSection() : renderChannel1Strip()}
             </div>
           </div>
 
-          <div className="lg:col-span-7 bg-zinc-900 border border-zinc-800 rounded-xl p-3 sm:p-5 flex flex-col gap-4 min-w-0">
+          <div className="lg:col-span-7 lg:sticky lg:top-2 lg:max-h-[calc(100vh-1rem)] lg:overflow-y-auto bg-zinc-900 border border-zinc-800 rounded-xl p-3 sm:p-5 flex flex-col gap-4 min-w-0">
             {lesson}
 
       {/* Step 5: the master FX section, so the send can be heard */}

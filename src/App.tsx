@@ -733,8 +733,9 @@ export default function App() {
               scenarios={assignedScenarios}
               initialScenarioId={activeScenarioId}
               onScenarioChange={setActiveScenarioId}
-            />
-            {renderConsoleBay("Fix it on the console")}
+            >
+              {renderConsoleBay("Fix it on the console")}
+            </ScenarioChallenges>
           </div>
         )}
 
