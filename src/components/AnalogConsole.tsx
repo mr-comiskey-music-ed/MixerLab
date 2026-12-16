@@ -73,7 +73,7 @@ export const AnalogConsole: React.FC<AnalogConsoleProps> = ({
   const recentCh = channels[lastInteractedChannelIdx] || channels[0];
 
   return (
-    <div className="w-full flex justify-center overflow-x-auto pb-4 pt-1">
+    <div className="w-full flex [justify-content:safe_center] overflow-x-auto pb-4 pt-1">
       <div className="inline-flex bg-zinc-950 p-2 rounded-2xl border border-zinc-800 shadow-2xl gap-1">
         {/* CHANNELS 1 to 6 (Scaled to horizontally fit tablet landscape) */}
         {channels.map((ch, idx) => {

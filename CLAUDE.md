@@ -140,6 +140,26 @@ Three sections, each 6 levels x 8 questions:
   for short description lines. Small function-over-form console
   lettering.
 
+## Design review (Dec 2026)
+A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
+- Knobs are keyboard sliders (Tab to focus; arrows, Shift+arrow fine,
+  Page Up/Down, Home/Delete resets). Keep this when merging
+  `touch-hold-to-grab`, which also edits `Knob.tsx`.
+- Console strip uses `safe center` so channel 1 is reachable on phones.
+- Leave the small 8-10px console lettering and the purple/indigo knob
+  colours as they are.
+- Lesson-sized console is being explored: Learn may show fewer strips
+  as long as it clearly shows what the step needs; Scenarios could drop
+  to 3 channels but students should still look around to find the
+  problem. Mix Console and My Mix keep all 6.
+- Grade Report ending: keep the score (students are curious) but add
+  something qualitative. Grading harshness has only been tuned in EQ
+  Wizard so far.
+- Teacher desk stays tucked behind the "Teacher Tools" button.
+- Meter colours are the primary colours. Other console colours may
+  appear elsewhere if they don't feel disconnected; fuchsia/sky/purple
+  screen themes should go.
+
 ## Wanted, not done yet
 - Merge the `touch-hold-to-grab` branch once tested on a touch device
 

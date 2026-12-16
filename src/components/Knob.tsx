@@ -42,6 +42,7 @@ export const Knob: React.FC<KnobProps> = ({
   const knobRef = useRef<HTMLDivElement>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
+  const [isFocused, setIsFocused] = useState(false);
   const dragStartY = useRef(0);
   const dragStartNorm = useRef(0);
   const lastClickTime = useRef(0);
@@ -320,18 +321,61 @@ export const Knob: React.FC<KnobProps> = ({
     }
   }, [isDragging, handleMouseMove, handleMouseUp, handleTouchMove, handleTouchEnd]);
 
-  const handleWheel = (e: React.WheelEvent) => {
-    e.preventDefault();
-    const dir = e.deltaY > 0 ? -1 : 1;
-    let currentNorm = getNormalized(value);
-    let stepNorm = step ? step / (max - min) : 0.02;
-    let newNorm = Math.min(1, Math.max(0, currentNorm + dir * stepNorm));
+  // Move the knob by a share of its travel (used by the wheel and keyboard).
+  const nudge = (dir: number, stepNorm: number) => {
+    const currentNorm = getNormalized(value);
+    const newNorm = Math.min(1, Math.max(0, currentNorm + dir * stepNorm));
     let newVal = normToVal(newNorm);
     newVal = Math.min(max, Math.max(min, newVal));
     if (step) {
       newVal = Math.round(newVal / step) * step;
+      // Make sure a key press always moves at least one step.
+      if (newVal === value && newNorm !== currentNorm) newVal = Math.min(max, Math.max(min, value + dir * step));
     }
     onChange(Number(newVal.toFixed(step < 1 ? 1 : 0)));
+  };
+
+  const handleWheel = (e: React.WheelEvent) => {
+    e.preventDefault();
+    nudge(e.deltaY > 0 ? -1 : 1, step ? step / (max - min) : 0.02);
+  };
+
+  // Keyboard: arrows move 1/50 of the travel, Shift+arrow one fine step,
+  // Page Up/Down 1/10, Home/Delete reset to default.
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    const fine = step ? step / (max - min) : 0.005;
+    let dir = 0;
+    let amount = e.shiftKey ? fine : Math.max(fine, 0.02);
+    switch (e.key) {
+      case 'ArrowUp':
+      case 'ArrowRight':
+        dir = 1;
+        break;
+      case 'ArrowDown':
+      case 'ArrowLeft':
+        dir = -1;
+        break;
+      case 'PageUp':
+        dir = 1;
+        amount = 0.1;
+        break;
+      case 'PageDown':
+        dir = -1;
+        amount = 0.1;
+        break;
+      case 'Home':
+      case 'Delete':
+      case 'Backspace':
+        e.preventDefault();
+        e.stopPropagation();
+        onChange(defaultValue);
+        return;
+      default:
+        return;
+    }
+    e.preventDefault();
+    e.stopPropagation(); // keep arrows from also flipping A/B in EQ Wizard
+    nudge(dir, amount);
   };
 
   const displayVal = formatValue
@@ -390,11 +434,21 @@ export const Knob: React.FC<KnobProps> = ({
 
         <div
           ref={knobRef}
+          role="slider"
+          tabIndex={0}
+          aria-label={label}
+          aria-valuemin={min}
+          aria-valuemax={max}
+          aria-valuenow={value}
+          aria-valuetext={formatValue ? formatValue(value) : `${value} ${unit}`}
+          onKeyDown={handleKeyDown}
+          onFocus={() => setIsFocused(true)}
+          onBlur={() => setIsFocused(false)}
           onMouseDown={handleMouseDown}
           onTouchStart={handleTouchStart}
           onDoubleClick={handleDoubleClick}
           onWheel={handleWheel}
-          className={`relative ${sizeClasses} rounded-full cursor-pointer touch-none select-none flex items-center justify-center transition-shadow duration-150 ${colorStyles.glow}`}
+          className={`relative ${sizeClasses} rounded-full cursor-pointer touch-none select-none flex items-center justify-center transition-shadow duration-150 outline-none focus-visible:ring-2 focus-visible:ring-meter-300 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 ${colorStyles.glow}`}
           style={{ transform: `rotate(${angle}deg)` }}
           title="Double-click or Alt+Click to reset to default"
         >
@@ -428,7 +482,7 @@ export const Knob: React.FC<KnobProps> = ({
         </span>
       )}
 
-      {(isHovered || isDragging) && (
+      {(isHovered || isDragging || isFocused) && (
         <div className="absolute -top-9 left-1/2 -translate-x-1/2 z-30 px-2 py-1 bg-zinc-900 text-zinc-100 text-[10px] font-mono rounded border border-zinc-700 shadow-lg pointer-events-none text-center whitespace-nowrap">
           <div>{label}: {displayVal}</div>
           <div className="text-[9px] text-zinc-400">(double click to reset)</div>
