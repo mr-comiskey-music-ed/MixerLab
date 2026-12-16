@@ -299,6 +299,19 @@ function decodeLegacy(raw: string): DecodedSubmission | null {
  * Google Classroom page copied and pasted: student names, dates, "Turned in" labels and blank lines
  * are skipped, and a code is found even when it sits in the middle of a line.
  */
+/** Bits of pasted text that start like a code (ML3) but aren't a whole, well-formed one. */
+export function findBrokenCodes(text: string): string[] {
+  const clean = text.replace(/[\u200B-\u200D\u2060\uFEFF]/g, '');
+  const out: string[] = [];
+  for (const token of clean.split(/\s+/)) {
+    const at = token.indexOf('ML3');
+    if (at < 0) continue;
+    if (/ML3[dj]\.[A-Za-z0-9_-]+\.[0-9a-f]{8}/.test(token)) continue;
+    out.push(token.slice(at));
+  }
+  return [...new Set(out)];
+}
+
 export function extractCodes(text: string): string[] {
   const clean = text.replace(/[​-‍⁠﻿]/g, '');
   const found: string[] = [];

@@ -4,7 +4,7 @@ import { ChannelSettings, MasterSettings, MyMix, StudentSubmission, EqWizardScor
 import { BUILTIN_SONGS } from '../audio/songs';
 import { summarizeMixChanges } from '../utils/mixChanges';
 import { workSummary } from '../utils/workSummary';
-import { encodeSubmission, decodeSubmission, extractCodes } from '../utils/submissionCodec';
+import { encodeSubmission, decodeSubmission, extractCodes, findBrokenCodes } from '../utils/submissionCodec';
 import { announce } from '../utils/announce';
 import {
   Assignment, AssignmentItem, ASSIGNMENT_ITEMS, EVERYTHING, GradePart, LevelMap, LevelResult, assignmentName, buildAssignmentLink,
@@ -53,6 +53,37 @@ const levelChipClass = (pct: number | null) =>
     : pct >= 60
     ? 'bg-yellow-950/30 border-yellow-800/50 text-yellow-300'
     : 'bg-red-950/30 border-red-900/60 text-red-300';
+
+/** Sideways-scrolling table box with a fade and hint on the right while more columns are hidden. */
+const ScrollX: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const ref = React.useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  const check = React.useCallback(() => {
+    const el = ref.current;
+    if (el) setMore(el.scrollWidth - el.clientWidth - el.scrollLeft > 4);
+  }, []);
+  React.useEffect(() => {
+    check();
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => ro.disconnect();
+  }, [check]);
+  return (
+    <div className="relative">
+      <div ref={ref} onScroll={check} className="overflow-x-auto border border-zinc-800 rounded-lg">
+        {children}
+      </div>
+      {more && (
+        <div aria-hidden className="pointer-events-none absolute inset-y-px right-px w-16 rounded-r-lg bg-gradient-to-l from-zinc-950 to-transparent flex items-start justify-end pt-2 pr-2">
+          <span className="rounded bg-zinc-950 px-1.5 py-0.5 font-mono text-[11px] font-bold text-zinc-200 shadow">more ›</span>
+        </div>
+      )}
+    </div>
+  );
+};
 
 /** "2 tries · 3:07" for EQ Wizard levels. */
 const triesText = (l: LevelResult) =>
@@ -150,6 +181,8 @@ export const GradeReport: React.FC<GradeReportProps> = ({
   // The grading desk always starts tucked behind the Teacher Tools button, so students see only their own report
   const [teacherDeskOpen, setTeacherDeskOpen] = useState(false);
   const showTeacherDesk = teacherDeskOpen;
+  // With Teacher Tools open, the desk comes first and the (usually empty) student report folds away.
+  const [studentReportOpen, setStudentReportOpen] = useState(false);
   const assignmentLink = linkItems.length ? buildAssignmentLink({ items: linkItems, title: linkTitle, levels: linkLevels }) : '';
   /** Levels ticked for an item in the link builder (no entry = all of them). */
   const linkLevelIds = (item: AssignmentItem) => linkLevels[item] ?? levelCatalog(item).map((l) => l.id);
@@ -203,7 +236,11 @@ export const GradeReport: React.FC<GradeReportProps> = ({
   // ---------- Teacher batch ----------
   const handleVerifyBatch = async () => {
     const lines = extractCodes(batchInput);
-    setBatchNote(lines.length ? `Found ${lines.length} code${lines.length === 1 ? '' : 's'} in what you pasted.` : "I couldn't find any codes in that text. Codes start with ML3.");
+    const broken = findBrokenCodes(batchInput);
+    const brokenNote = broken.length
+      ? ` ${broken.length} more ${broken.length === 1 ? 'thing starts' : 'things start'} with ML3 but ${broken.length === 1 ? "isn't a whole code" : "aren't whole codes"} (cut off or changed?): ${broken.map((b) => (b.length > 18 ? `${b.slice(0, 18)}…` : b)).join(', ')}. Ask ${broken.length === 1 ? 'that student' : 'those students'} to copy their code again.`
+      : '';
+    setBatchNote((lines.length ? `Found ${lines.length} code${lines.length === 1 ? '' : 's'} in what you pasted.` : "I couldn't find any whole codes in that text. Codes start with ML3.") + brokenNote);
     setIsVerifying(true);
     const results = await Promise.all(
       lines.map(async (line): Promise<VerifiedRow> => {
@@ -361,6 +398,17 @@ export const GradeReport: React.FC<GradeReportProps> = ({
   return (
     <div className="w-full max-w-5xl mx-auto flex flex-col gap-8 pb-8">
       {/* SECTION 1: STUDENT GRADE REPORT */}
+      {showTeacherDesk && !studentReportOpen ? (
+        <button
+          onClick={() => setStudentReportOpen(true)}
+          className="flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-3 text-left font-mono text-xs text-zinc-400 hover:border-zinc-600 transition-colors"
+        >
+          <span>
+            <strong className="text-zinc-200">My grade report</strong> is folded away while Teacher Tools are open.
+          </span>
+          <span className="shrink-0 font-bold text-zinc-200">Show ▾</span>
+        </button>
+      ) : (
       <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-6 shadow-xl flex flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
           <div className="flex flex-col">
@@ -479,17 +527,22 @@ export const GradeReport: React.FC<GradeReportProps> = ({
         </p>
 
       </div>
+      )}
 
       {/* SECTION 2: TEACHER DESK (always behind the Teacher Tools button) */}
       {!showTeacherDesk ? (
         <button
-          onClick={() => setTeacherDeskOpen(true)}
+          onClick={() => {
+            setTeacherDeskOpen(true);
+            setStudentReportOpen(false);
+            window.setTimeout(() => document.getElementById('teacher-desk')?.scrollIntoView({ block: 'start' }), 0);
+          }}
           className="self-center px-5 py-2.5 rounded-lg border border-zinc-600 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 font-mono font-bold text-xs uppercase tracking-wider transition-colors"
         >
           🎓 Teacher Tools
         </button>
       ) : (
-      <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-6 shadow-xl flex flex-col gap-5">
+      <div id="teacher-desk" className="order-first scroll-mt-4 bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-6 shadow-xl flex flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
           <div className="flex flex-col">
             <span className="text-xs font-mono font-bold text-meter-400 uppercase">TEACHER GRADING DESK</span>
@@ -652,7 +705,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
         )}
 
         {rows.length > 0 && (batchView === 'parts' || readableRows.length === 0) && (
-          <div className="overflow-x-auto border border-zinc-800 rounded-lg">
+          <ScrollX>
             <table className="w-full text-left text-xs font-mono border-collapse">
               <thead>
                 <tr className="bg-zinc-950 text-zinc-400 border-b border-zinc-800">
@@ -798,7 +851,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
                 })}
               </tbody>
             </table>
-          </div>
+          </ScrollX>
         )}
 
         {classSummary.length > 0 && (
@@ -1037,7 +1090,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
 
 const MixSettingsTable: React.FC<{ channels: ChannelSettings[]; master: MasterSettings }> = ({ channels, master }) => (
   <>
-    <div className="overflow-x-auto border border-zinc-800 rounded-lg">
+    <ScrollX>
       <table className="w-full text-left text-[11px] font-mono border-collapse">
         <thead>
           <tr className="bg-zinc-950 text-zinc-400 border-b border-zinc-800">
@@ -1077,7 +1130,7 @@ const MixSettingsTable: React.FC<{ channels: ChannelSettings[]; master: MasterSe
           ))}
         </tbody>
       </table>
-    </div>
+    </ScrollX>
     <div className="bg-zinc-950 p-2.5 rounded-lg border border-zinc-800 text-[11px] font-mono flex flex-wrap items-center gap-x-5 gap-y-1 text-zinc-300">
       <span>
         <strong>Main fader:</strong> {fmtDb(master.mainFader)} dB
@@ -1127,7 +1180,8 @@ const ClassGrid: React.FC<{
   const groups = summary.map((c) => ({ label: c.item.label, span: c.item.id === 'learn' || c.levels.length === 0 ? 1 : c.levels.length }));
   const cellClass = (pct: number | null) => `${levelChipClass(pct)} border`;
   return (
-    <div className="overflow-x-auto border border-zinc-800 rounded-lg">
+    <>
+    <ScrollX>
       <table className="text-[11px] font-mono border-collapse w-full">
         <thead>
           <tr className="bg-zinc-950 text-zinc-400">
@@ -1237,11 +1291,12 @@ const ClassGrid: React.FC<{
           })}
         </tbody>
       </table>
-      <p className="p-2 text-[10px] font-mono text-zinc-500">
+    </ScrollX>
+      <p className="px-1 pt-1.5 text-[11px] font-mono text-zinc-400">
         Cells are each student's best % on that level (— = not done yet, · = not assigned to them). Hover a heading for the level's
         full name, or a cell for tries and time. ⚑ = worth a look: a high score with no finished run on record, or one faster than
         8 questions can really be played. Colours: 85%+ green, 60–84% yellow, under 60% red.
       </p>
-    </div>
+    </>
   );
 };

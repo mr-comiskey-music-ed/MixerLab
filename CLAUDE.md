@@ -168,7 +168,11 @@ A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
   the tab's meter colour. Right/wrong answers keep emerald/rose, as in
   EQ Wizard. Play/pause buttons use dark text on emerald-500/amber-500.
 - Teacher desk is neutral (white primary buttons, light selected chips),
-  with meter-coloured section labels.
+  with meter-coloured section labels. When Teacher Tools is open the
+  desk moves to the top and the student report folds to one line
+  ("Show ▾"). Pasted text that starts with ML3 but isn't a whole code is
+  listed by name in the batch note. Wide grade tables fade on the right
+  with a "more ›" hint while columns are hidden.
 - The assignment bar is neutral; each chip and the "Next" button take
   the colour of the tab that part lives on. The Learn part is called
   "Learn" everywhere (no "Mixer Academy" in the UI).
@@ -187,9 +191,6 @@ A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
 ## Wanted, not done yet
 - Merge the `touch-hold-to-grab` branch once tested on a touch device
 - Rest of the Dec 2026 design review (full list in `.impeccable/critique/`):
-  3. Teacher desk: put the desk first (collapse the student report)
-     when Teacher Tools is open; say which pasted ML3 lines couldn't be
-     read; sticky first column / scroll cue on the class grid.
   4. Smaller ones: first visit lands on Learn (or a "New here? Start
      with LEARN" banner); hide the header transport on Grade Report and
      on screens with their own Play; LOAD MULTITRACK only on Mix
