@@ -190,7 +190,7 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
             {isPlaying ? (
               <button
                 onClick={onPause}
-                className="w-8 h-8 rounded bg-amber-600 hover:bg-amber-500 text-white font-mono font-bold text-xs flex items-center justify-center transition-colors shadow-sm"
+                className="w-8 h-8 rounded bg-amber-500 hover:bg-amber-400 text-zinc-950 font-mono font-bold text-xs flex items-center justify-center transition-colors shadow-sm"
                 title="Pause"
               >
                 ❚❚
@@ -198,7 +198,7 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
             ) : (
               <button
                 onClick={onPlay}
-                className="w-8 h-8 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-mono font-bold text-xs flex items-center justify-center transition-colors shadow-sm"
+                className="w-8 h-8 rounded bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-mono font-bold text-xs flex items-center justify-center transition-colors shadow-sm"
                 title="Play"
               >
                 ▶

@@ -40,7 +40,7 @@ export const MyMix: React.FC<MyMixProps> = ({
             <button
               onClick={isPlaying ? onPause : onPlay}
               className={`px-4 py-2 rounded-lg font-mono font-bold text-xs transition-colors ${
-                isPlaying ? 'bg-amber-600 hover:bg-amber-500 text-white' : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                isPlaying ? 'bg-amber-500 hover:bg-amber-400 text-zinc-950' : 'bg-emerald-500 hover:bg-emerald-400 text-zinc-950'
               }`}
             >
               {isPlaying ? '❚❚ PAUSE' : '▶ PLAY'}

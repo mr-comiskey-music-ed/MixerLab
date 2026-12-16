@@ -91,7 +91,7 @@ export function paramToLevels(text: string | null | undefined, items: Assignment
 }
 
 export const ASSIGNMENT_ITEMS: { id: AssignmentItem; letter: string; label: string }[] = [
-  { id: 'learn', letter: 'l', label: 'Mixer Academy (Learn)' },
+  { id: 'learn', letter: 'l', label: 'Learn' },
   { id: 'scenarios', letter: 's', label: 'Scenarios' },
   { id: 'whatchanged', letter: 'w', label: 'What Changed?' },
   { id: 'match', letter: 'm', label: 'Match the Mix' },

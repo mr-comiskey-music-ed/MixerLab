@@ -251,7 +251,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
     // One column per part, then one per level (blank = not assigned or not done)
     const levelCols: { item: AssignmentItem; id: string; header: string }[] = ASSIGNMENT_ITEMS.flatMap((it) =>
       it.id === 'learn'
-        ? [{ item: it.id, id: 'steps', header: 'Mixer Academy steps done' }]
+        ? [{ item: it.id, id: 'steps', header: 'Learn steps done' }]
         : levelCatalog(it.id).map((l) => ({ item: it.id, id: l.id, header: `${it.label}: ${l.label}` }))
     );
     const headers = [
@@ -355,12 +355,25 @@ export const GradeReport: React.FC<GradeReportProps> = ({
       <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-6 shadow-xl flex flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
           <div className="flex flex-col">
-            <span className="text-xs font-mono font-bold text-emerald-400 uppercase">
+            <span className="text-xs font-mono font-bold text-meter-400 uppercase">
               {isEverything(assignment) && !assignment.title ? 'STUDENT SUBMISSION' : `ASSIGNMENT: ${assignmentName(assignment)}`}
             </span>
             <h2 className="text-2xl font-bold text-zinc-100 mt-0.5">MY GRADE REPORT</h2>
           </div>
-          <span className={`text-2xl font-mono font-extrabold ${totalGradeColor(compositeGrade)}`}>{compositeGrade}%</span>
+          {(() => {
+            // Until the work is finished, show the score so far in a neutral colour, not a red "failing" one.
+            const inProgress = assignmentSteps && assignmentSteps.length
+              ? assignmentSteps.some((st) => st.id !== 'turnin' && !st.done)
+              : compositeGrade === 0;
+            return inProgress ? (
+              <span className="flex flex-col items-end leading-none">
+                <span className="text-2xl font-mono font-extrabold text-zinc-200">{compositeGrade}%</span>
+                <span className="mt-1 text-[11px] font-mono text-zinc-400">so far</span>
+              </span>
+            ) : (
+              <span className={`text-2xl font-mono font-extrabold ${totalGradeColor(compositeGrade)}`}>{compositeGrade}%</span>
+            );
+          })()}
         </div>
 
         {assignmentSteps && assignmentSteps.length > 0 && <ReportSteps steps={assignmentSteps} />}
@@ -399,7 +412,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
         <div className="flex flex-wrap items-center gap-3">
           <button
             onClick={handleGenerateCode}
-            className="px-6 py-2.5 bg-green-600 hover:bg-green-500 text-white font-mono font-bold text-xs rounded-lg shadow-lg border border-green-400/50 transition-all"
+            className="px-6 py-2.5 bg-green-500 hover:bg-green-400 text-zinc-950 font-mono font-bold text-xs rounded-lg shadow-lg border border-green-300/50 transition-all"
           >
             GENERATE SUBMISSION CODE
           </button>
@@ -443,7 +456,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
       {!showTeacherDesk ? (
         <button
           onClick={() => setTeacherDeskOpen(true)}
-          className="self-center px-5 py-2.5 rounded-lg border border-purple-700/60 bg-zinc-900 hover:bg-zinc-800 text-purple-300 font-mono font-bold text-xs uppercase tracking-wider transition-colors"
+          className="self-center px-5 py-2.5 rounded-lg border border-zinc-600 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 font-mono font-bold text-xs uppercase tracking-wider transition-colors"
         >
           🎓 Teacher Tools
         </button>
@@ -451,7 +464,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
       <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-6 shadow-xl flex flex-col gap-5">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
           <div className="flex flex-col">
-            <span className="text-xs font-mono font-bold text-purple-400 uppercase">TEACHER GRADING DESK</span>
+            <span className="text-xs font-mono font-bold text-meter-400 uppercase">TEACHER GRADING DESK</span>
             <h2 className="text-2xl font-bold text-zinc-100 mt-0.5">ASSIGN & GRADE</h2>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -475,7 +488,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
         {/* Assignment link builder */}
         <div className="flex flex-col gap-3 bg-zinc-950 p-4 rounded-lg border border-zinc-800">
           <div>
-            <span className="text-xs font-mono font-bold text-purple-300 uppercase">1 · Create an assignment link</span>
+            <span className="text-xs font-mono font-bold text-meter-300 uppercase">1 · Create an assignment link</span>
             <p className="text-[11px] text-zinc-500 mt-0.5">
               Tick what students should do, then post the link in Google Classroom. Students who open it see only those
               challenges, and their grade is an even split across what you picked. For items with levels, untick any
@@ -490,7 +503,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
                   key={item.id}
                   onClick={() => setLinkItems(on ? linkItems.filter((x) => x !== item.id) : [...linkItems, item.id])}
                   className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold border transition-colors ${
-                    on ? 'bg-purple-600 text-white border-purple-400' : 'bg-zinc-900 text-zinc-400 border-zinc-700 hover:border-zinc-500'
+                    on ? 'bg-zinc-100 text-zinc-950 border-zinc-100' : 'bg-zinc-900 text-zinc-400 border-zinc-700 hover:border-zinc-500'
                   }`}
                 >
                   {on ? '✓ ' : ''}
@@ -512,7 +525,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
                       key={l.id}
                       onClick={() => toggleLinkLevel(it.id, l.id)}
                       className={`px-2 py-1 rounded text-[11px] font-mono border transition-colors ${
-                        on ? 'bg-purple-900/60 text-purple-100 border-purple-500' : 'bg-zinc-900 text-zinc-500 border-zinc-800 hover:border-zinc-600'
+                        on ? 'bg-zinc-700 text-zinc-50 border-zinc-400' : 'bg-zinc-900 text-zinc-500 border-zinc-800 hover:border-zinc-600'
                       }`}
                     >
                       {on ? '✓ ' : ''}
@@ -529,7 +542,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
             onChange={(e) => setLinkTitle(e.target.value)}
             maxLength={60}
             placeholder="Assignment name (optional), e.g. Unit 3 Ear Training"
-            className="bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-100 focus:outline-none focus:border-purple-500 font-mono select-text"
+            className="bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-100 focus:outline-none focus:border-zinc-400 font-mono select-text"
           />
           {assignmentLink ? (
             <div className="flex flex-col sm:flex-row gap-2">
@@ -545,7 +558,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
                   setLinkCopied(true);
                   setTimeout(() => setLinkCopied(false), 2000);
                 }}
-                className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white font-mono font-bold text-xs rounded-lg"
+                className="px-4 py-2 bg-zinc-100 hover:bg-white text-zinc-950 font-mono font-bold text-xs rounded-lg"
               >
                 {linkCopied ? 'COPIED!' : 'COPY LINK'}
               </button>
@@ -559,23 +572,23 @@ export const GradeReport: React.FC<GradeReportProps> = ({
               </a>
             </div>
           ) : (
-            <span className="text-[11px] font-mono text-zinc-600">Pick at least one item to get a link.</span>
+            <span className="text-[11px] font-mono text-zinc-400">Pick at least one item to get a link.</span>
           )}
         </div>
 
         <div className="flex flex-col gap-2">
-          <label className="text-xs font-mono font-bold text-purple-300 uppercase">2 · Paste the whole class's codes</label>
+          <label className="text-xs font-mono font-bold text-meter-300 uppercase">2 · Paste the whole class's codes</label>
           <textarea
             value={batchInput}
             onChange={(e) => setBatchInput(e.target.value)}
             rows={4}
             placeholder="Paste a list of codes, or copy the whole Google Classroom page. Names and other text are ignored."
-            className="w-full bg-zinc-950 border border-zinc-800 rounded-lg p-3 text-xs font-mono text-zinc-200 focus:outline-none focus:border-purple-500 select-text"
+            className="w-full bg-zinc-950 border border-zinc-800 rounded-lg p-3 text-xs font-mono text-zinc-200 focus:outline-none focus:border-zinc-400 select-text"
           />
           <button
             onClick={handleVerifyBatch}
             disabled={isVerifying}
-            className="px-6 py-2 bg-purple-600 hover:bg-purple-500 text-white font-mono font-bold text-xs rounded-lg border border-purple-400/50 transition-all self-start"
+            className="px-6 py-2 bg-zinc-100 hover:bg-white text-zinc-950 font-mono font-bold text-xs rounded-lg border border-zinc-100 transition-all self-start"
           >
             {isVerifying ? 'CHECKING…' : 'CHECK ALL CODES'}
           </button>
@@ -584,13 +597,13 @@ export const GradeReport: React.FC<GradeReportProps> = ({
 
         {readableRows.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-mono font-bold text-purple-300 uppercase">View</span>
+            <span className="text-xs font-mono font-bold text-meter-300 uppercase">View</span>
             {(['levels', 'parts'] as const).map((v) => (
               <button
                 key={v}
                 onClick={() => setBatchView(v)}
                 className={`px-3 py-1 rounded-lg text-xs font-mono font-bold border transition-colors ${
-                  batchView === v ? 'bg-purple-600 text-white border-purple-400' : 'bg-zinc-900 text-zinc-400 border-zinc-700 hover:border-zinc-500'
+                  batchView === v ? 'bg-zinc-100 text-zinc-950 border-zinc-100' : 'bg-zinc-900 text-zinc-400 border-zinc-700 hover:border-zinc-500'
                 }`}
               >
                 {v === 'levels' ? 'CLASS GRID (BY LEVEL)' : 'BY PART'}
@@ -669,7 +682,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
                     <React.Fragment key={idx}>
                     <tr className="hover:bg-zinc-850/50">
                       <td className="p-3 font-semibold text-zinc-100">
-                        <button onClick={() => setReportIndex(readableIdx)} className="hover:text-purple-300 hover:underline text-left">
+                        <button onClick={() => setReportIndex(readableIdx)} className="hover:text-meter-300 hover:underline text-left">
                           {s.student.name}
                         </button>
                       </td>
@@ -730,7 +743,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
                       <td className="p-3">
                         <button
                           onClick={() => setReportIndex(readableIdx)}
-                          className="px-2.5 py-1 bg-purple-900/60 hover:bg-purple-800 text-purple-300 rounded text-[10px] font-bold border border-purple-600 transition-colors whitespace-nowrap"
+                          className="px-2.5 py-1 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded text-[10px] font-bold border border-zinc-600 transition-colors whitespace-nowrap"
                         >
                           FULL REPORT
                         </button>
@@ -763,7 +776,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
         {classSummary.length > 0 && (
           <div className="flex flex-col gap-3 bg-zinc-950 p-4 rounded-lg border border-zinc-800">
             <button onClick={() => setClassOpen(!classOpen)} className="flex flex-wrap items-center justify-between gap-2 text-left">
-              <span className="text-xs font-mono font-bold text-purple-300 uppercase">
+              <span className="text-xs font-mono font-bold text-meter-300 uppercase">
                 {classOpen ? '▾' : '▸'} 3 · Class results by level
               </span>
               <span className="text-[11px] font-mono text-zinc-400">
@@ -824,12 +837,12 @@ export const GradeReport: React.FC<GradeReportProps> = ({
               <div className="flex flex-col">
                 <div className="flex flex-wrap items-center gap-2">
                   {previewSubmission ? (
-                    <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-purple-950 text-purple-300 border border-purple-600">PREVIEW</span>
+                    <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-zinc-800 text-zinc-200 border border-zinc-500">PREVIEW</span>
                   ) : (
                     <select
                       value={reportIndex!}
                       onChange={(e) => setReportIndex(Number(e.target.value))}
-                      className="bg-purple-950 text-purple-200 border border-purple-600 rounded px-2 py-1 text-xs font-mono font-bold focus:outline-none"
+                      className="bg-zinc-900 text-zinc-100 border border-zinc-500 rounded px-2 py-1 text-xs font-mono font-bold focus-visible:outline-2 focus-visible:outline-meter-300"
                       title="Jump to another student"
                     >
                       {readableRows.map((r, i) => {
@@ -1072,7 +1085,7 @@ const ClassGrid: React.FC<{
   // Columns: per item, its levels (or a single column for Learn / What Changed / My Mix)
   const cols = summary.flatMap((c) =>
     c.item.id === 'learn' || c.levels.length === 0
-      ? [{ item: c.item, id: '*', head: c.item.id === 'learn' ? 'steps' : '%', title: c.item.label, about: undefined as string | undefined, avg: c.partAvg as number | null, sub: `${c.students}` }]
+      ? [{ item: c.item, id: '*', head: c.item.id === 'learn' ? 'steps' : '%', title: c.item.label, about: undefined as string | undefined, avg: (c.students ? c.partAvg : null) as number | null, sub: `${c.students}` }]
       : c.levels.map((l) => ({
           item: c.item,
           id: l.id,
@@ -1135,7 +1148,7 @@ const ClassGrid: React.FC<{
             ))}
           </tr>
           <tr className="bg-zinc-900 border-b border-zinc-700">
-            <th className="sticky left-0 z-10 bg-zinc-900 p-2 text-left text-purple-300 whitespace-nowrap">Class average</th>
+            <th className="sticky left-0 z-10 bg-zinc-900 p-2 text-left text-meter-300 whitespace-nowrap">Class average</th>
             <th className="p-2" />
             {cols.map((c, i) => (
               <td
@@ -1164,7 +1177,7 @@ const ClassGrid: React.FC<{
             return (
               <tr key={idx} className="border-b border-zinc-850 hover:bg-zinc-850/40">
                 <td className="sticky left-0 z-10 bg-zinc-900 p-2 whitespace-nowrap">
-                  <button onClick={() => onOpen(r)} className="font-semibold text-zinc-100 hover:text-purple-300 hover:underline text-left">
+                  <button onClick={() => onOpen(r)} className="font-semibold text-zinc-100 hover:text-meter-300 hover:underline text-left">
                     {s.student.name || 'Student'}
                   </button>
                   {!r.isValid && <span className="ml-1 text-rose-400" title="Edited or damaged code">⚠</span>}

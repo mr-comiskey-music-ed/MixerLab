@@ -186,7 +186,7 @@ export const MatchTheMix: React.FC<MatchTheMixProps> = ({
       <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-6 shadow-xl flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
           <div className="flex flex-col">
-            <span className="text-xs font-mono font-bold text-sky-400 uppercase">
+            <span className="text-xs font-mono font-bold text-meter-400 uppercase">
               CRITICAL LISTENING LAB
             </span>
             <h2 className="text-2xl font-bold text-zinc-100 mt-0.5">
@@ -212,7 +212,7 @@ export const MatchTheMix: React.FC<MatchTheMixProps> = ({
               }}
               className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold border transition-colors ${
                 p.id === activeProfileId
-                  ? 'bg-sky-600 text-white border-sky-400'
+                  ? 'bg-meter-500/15 text-meter-300 border-meter-400'
                   : 'bg-zinc-800 text-zinc-400 border-zinc-700 hover:bg-zinc-750'
               }`}
             >
@@ -226,7 +226,7 @@ export const MatchTheMix: React.FC<MatchTheMixProps> = ({
 
         <div className="text-xs text-zinc-300 leading-relaxed bg-zinc-950 p-3 rounded border border-zinc-850 flex flex-col gap-1.5">
           <span>
-            <strong className="text-sky-300">Song:</strong> {song?.title}
+            <strong className="text-meter-300">Song:</strong> {song?.title}
           </span>
           <span>{currentProfile.description}</span>
           <span className="text-zinc-400">
@@ -241,7 +241,7 @@ export const MatchTheMix: React.FC<MatchTheMixProps> = ({
           <button
             onClick={isPlaying ? onPause : onPlay}
             className={`px-4 py-3 rounded-lg font-mono font-bold text-sm transition-colors ${
-              isPlaying ? 'bg-amber-600 hover:bg-amber-500 text-white' : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+              isPlaying ? 'bg-amber-500 hover:bg-amber-400 text-zinc-950' : 'bg-emerald-500 hover:bg-emerald-400 text-zinc-950'
             }`}
           >
             {isPlaying ? '❚❚ PAUSE' : '▶ PLAY'}
@@ -252,7 +252,7 @@ export const MatchTheMix: React.FC<MatchTheMixProps> = ({
               onClick={() => onListen('A')}
               className={`flex-1 px-4 py-3 font-mono font-bold text-sm transition-all ${
                 listening === 'A'
-                  ? 'bg-sky-500 text-zinc-950 shadow-[inset_0_0_12px_rgba(0,0,0,0.25)]'
+                  ? 'bg-zinc-200 text-zinc-950 shadow-[inset_0_0_12px_rgba(0,0,0,0.25)]'
                   : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-750'
               }`}
             >
@@ -262,7 +262,7 @@ export const MatchTheMix: React.FC<MatchTheMixProps> = ({
               onClick={() => onListen('B')}
               className={`flex-1 px-4 py-3 font-mono font-bold text-sm transition-all ${
                 listening === 'B'
-                  ? 'bg-emerald-500 text-zinc-950 shadow-[inset_0_0_12px_rgba(0,0,0,0.25)]'
+                  ? 'bg-meter-400 text-zinc-950 shadow-[inset_0_0_12px_rgba(0,0,0,0.25)]'
                   : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-750'
               }`}
             >
@@ -272,7 +272,7 @@ export const MatchTheMix: React.FC<MatchTheMixProps> = ({
 
           <button
             onClick={handleEvaluateMix}
-            className="px-5 py-3 bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-500 hover:to-indigo-500 text-white font-mono font-bold text-xs rounded-lg shadow-lg border border-sky-400/50 transition-all"
+            className="px-5 py-3 bg-meter-500 hover:bg-meter-400 text-zinc-950 font-mono font-bold text-xs rounded-lg shadow-lg border border-meter-300/50 transition-colors"
           >
             CHECK MY MATCH
           </button>
@@ -292,10 +292,10 @@ export const MatchTheMix: React.FC<MatchTheMixProps> = ({
 
         {/* Evaluation Breakdown */}
         {evaluationResult && (
-          <div className="bg-zinc-950 p-4 sm:p-5 rounded-lg border border-sky-500/60 flex flex-col gap-3">
+          <div className="bg-zinc-950 p-4 sm:p-5 rounded-lg border border-meter-500/50 flex flex-col gap-3">
             <div className="flex items-center justify-between">
-              <span className="text-lg sm:text-xl font-display font-bold tracking-wider text-sky-400">HOW CLOSE ARE YOU?</span>
-              <span className="text-2xl font-mono font-extrabold text-sky-400">{evaluationResult.overallScore}%</span>
+              <span className="text-lg sm:text-xl font-display font-bold tracking-wider text-meter-400">HOW CLOSE ARE YOU?</span>
+              <span className="text-2xl font-mono font-extrabold text-meter-400">{evaluationResult.overallScore}%</span>
             </div>
 
             <div className="flex flex-col gap-2 border-t border-zinc-800 pt-3">

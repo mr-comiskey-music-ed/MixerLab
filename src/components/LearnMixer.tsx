@@ -833,7 +833,7 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
       ))}
       <button
         onClick={isPlaying ? onPause : onPlay}
-        className={`ml-auto px-3 py-1 rounded font-bold text-white transition-colors ${isPlaying ? 'bg-amber-600 hover:bg-amber-500' : 'bg-emerald-600 hover:bg-emerald-500'}`}
+        className={`ml-auto px-3 py-1 rounded font-bold text-zinc-950 transition-colors ${isPlaying ? 'bg-amber-500 hover:bg-amber-400' : 'bg-emerald-500 hover:bg-emerald-400'}`}
       >
         {isPlaying ? '❚❚ PAUSE' : '▶ PLAY'}
       </button>

@@ -39,7 +39,7 @@ intention and explaining their choices.
   (more may come).
 - Teachers build an assignment link in Grade Report (`?a=` letters,
   `?t=` title, optional `?l=` levels like `f1.2.3~s1.2`); nothing is
-  stored. Assignable items: Learn (Mixer Academy), each challenge type,
+  stored. Assignable items: Learn, each challenge type,
   and each EQ Wizard section, and within them individual levels
   (scenarios, Match references, EQ Wizard levels). Unassigned ones are
   hidden from students. An assignment link shows a checklist bar under
@@ -161,7 +161,18 @@ A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
 - Teacher desk stays tucked behind the "Teacher Tools" button.
 - Meter colours are the primary colours. Other console colours may
   appear elsewhere if they don't feel disconnected; fuchsia/sky/purple
-  screen themes should go.
+  screen themes are gone (done). A/B toggles: A is light neutral, B is
+  the tab's meter colour. Right/wrong answers keep emerald/rose, as in
+  EQ Wizard. Play/pause buttons use dark text on emerald-500/amber-500.
+- Teacher desk is neutral (white primary buttons, light selected chips),
+  with meter-coloured section labels.
+- The assignment bar is neutral; each chip and the "Next" button take
+  the colour of the tab that part lives on. The Learn part is called
+  "Learn" everywhere (no "Mixer Academy" in the UI).
+- Grade Report shows the total in neutral with "so far" until every
+  assigned part is done; the red/yellow/green colours apply after.
+  "Not finished yet!" is always yellow. Class average shows "—" for
+  parts no one has done.
 
 ## Wanted, not done yet
 - Merge the `touch-hold-to-grab` branch once tested on a touch device

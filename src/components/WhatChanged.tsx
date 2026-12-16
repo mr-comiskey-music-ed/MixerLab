@@ -266,7 +266,7 @@ export const WhatChanged: React.FC<WhatChangedProps> = ({
       <button
         onClick={isPlaying ? onPause : onPlay}
         className={`px-4 py-3 rounded-lg font-mono font-bold text-sm transition-colors ${
-          isPlaying ? 'bg-amber-600 hover:bg-amber-500 text-white' : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+          isPlaying ? 'bg-amber-500 hover:bg-amber-400 text-zinc-950' : 'bg-emerald-500 hover:bg-emerald-400 text-zinc-950'
         }`}
       >
         {isPlaying ? '❚❚ PAUSE' : '▶ PLAY'}
@@ -275,7 +275,7 @@ export const WhatChanged: React.FC<WhatChangedProps> = ({
         <button
           onClick={() => setListening('A')}
           className={`flex-1 px-4 py-3 font-mono font-bold text-sm transition-all ${
-            listening === 'A' ? 'bg-sky-500 text-zinc-950' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-750'
+            listening === 'A' ? 'bg-zinc-200 text-zinc-950' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-750'
           }`}
         >
           A · BEFORE
@@ -283,7 +283,7 @@ export const WhatChanged: React.FC<WhatChangedProps> = ({
         <button
           onClick={() => setListening('B')}
           className={`flex-1 px-4 py-3 font-mono font-bold text-sm transition-all ${
-            listening === 'B' ? 'bg-fuchsia-500 text-zinc-950' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-750'
+            listening === 'B' ? 'bg-meter-400 text-zinc-950' : 'bg-zinc-800 text-zinc-300 hover:bg-zinc-750'
           }`}
         >
           B · AFTER
@@ -298,10 +298,10 @@ export const WhatChanged: React.FC<WhatChangedProps> = ({
         <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-5 sm:p-6 shadow-xl flex flex-col gap-4">
           <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
             <div>
-              <span className="text-xs font-mono font-bold text-fuchsia-400 uppercase">EAR TRAINING DRILL</span>
+              <span className="text-xs font-mono font-bold text-meter-400 uppercase">EAR TRAINING DRILL</span>
               <h2 className="text-2xl font-bold text-zinc-100 mt-0.5">WHAT CHANGED? RESULTS</h2>
             </div>
-            <span className="text-3xl font-mono font-extrabold text-fuchsia-400">
+            <span className="text-3xl font-mono font-extrabold text-meter-400">
               {correctCount} / {WHAT_CHANGED_QUESTIONS}
             </span>
           </div>
@@ -329,7 +329,7 @@ export const WhatChanged: React.FC<WhatChangedProps> = ({
             </span>
             <button
               onClick={startNewSet}
-              className="px-5 py-2.5 rounded-lg bg-fuchsia-600 hover:bg-fuchsia-500 text-white font-mono font-bold text-xs"
+              className="px-5 py-2.5 rounded-lg bg-meter-500 hover:bg-meter-400 text-zinc-950 font-mono font-bold text-xs"
             >
               TRY A NEW SET OF 8
             </button>
@@ -357,7 +357,7 @@ export const WhatChanged: React.FC<WhatChangedProps> = ({
       <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-6 shadow-xl flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
           <div>
-            <span className="text-xs font-mono font-bold text-fuchsia-400 uppercase">EAR TRAINING DRILL</span>
+            <span className="text-xs font-mono font-bold text-meter-400 uppercase">EAR TRAINING DRILL</span>
             <h2 className="text-2xl font-bold text-zinc-100 mt-0.5">WHAT CHANGED?</h2>
           </div>
           <div className="flex flex-col items-end text-xs font-mono">
@@ -377,7 +377,7 @@ export const WhatChanged: React.FC<WhatChangedProps> = ({
             const color =
               a === null
                 ? i === qIndex
-                  ? 'bg-fuchsia-500'
+                  ? 'bg-meter-400'
                   : 'bg-zinc-800'
                 : isCorrect(q, a)
                 ? 'bg-emerald-500'
@@ -397,8 +397,8 @@ export const WhatChanged: React.FC<WhatChangedProps> = ({
         </p>
 
         {lookAlikeNote && (
-          <p className="font-mono text-[12px] leading-relaxed text-zinc-400 border-l-2 border-fuchsia-500/60 pl-3">
-            <span className="font-bold text-fuchsia-300">Heads up: </span>
+          <p className="font-mono text-[12px] leading-relaxed text-zinc-400 border border-meter-500/40 bg-meter-500/10 rounded-lg px-3 py-2">
+            <span className="font-bold text-meter-300">Heads up: </span>
             {lookAlikeNote}
           </p>
         )}
@@ -409,7 +409,7 @@ export const WhatChanged: React.FC<WhatChangedProps> = ({
           {question.options.map((opt, i) => {
             const isChosen = selected === i;
             const isRight = i === correctOption;
-            let style = 'bg-zinc-950 border-zinc-700 text-zinc-200 hover:border-fuchsia-500 hover:bg-zinc-900';
+            let style = 'bg-zinc-950 border-zinc-700 text-zinc-200 hover:border-meter-400 hover:bg-zinc-900';
             if (answered) {
               if (isRight) style = 'bg-emerald-950/50 border-emerald-500 text-emerald-200';
               else if (isChosen) style = 'bg-rose-950/40 border-rose-500 text-rose-200';
@@ -452,7 +452,7 @@ export const WhatChanged: React.FC<WhatChangedProps> = ({
             onClick={goNext}
             disabled={!answered}
             className={`px-5 py-2.5 rounded-lg font-mono font-bold text-xs transition-colors ${
-              answered ? 'bg-fuchsia-600 hover:bg-fuchsia-500 text-white' : 'bg-zinc-800 text-zinc-600 cursor-not-allowed'
+              answered ? 'bg-meter-500 hover:bg-meter-400 text-zinc-950' : 'bg-zinc-800 text-zinc-600 cursor-not-allowed'
             }`}
           >
             {qIndex < WHAT_CHANGED_QUESTIONS - 1 ? 'NEXT QUESTION →' : 'SEE RESULTS →'}

@@ -15,6 +15,10 @@ export interface AssignmentStep {
   go: () => void;
 }
 
+/** Each part keeps the colour of the tab it lives on, so a chip looks the same whichever tab is open. */
+const stepAccent = (id: string) =>
+  id === 'learn' ? 'green' : id.startsWith('freq') ? 'orange' : id === 'turnin' ? 'red' : 'yellow';
+
 /** The first step not done yet (the last step, Turn In, once everything else is done). */
 export const nextStepOf = (steps: AssignmentStep[]) => steps.find((s) => !s.done) ?? null;
 
@@ -26,10 +30,10 @@ export const AssignmentBar: React.FC<{ title: string; steps: AssignmentStep[] }>
   // The step on screen is finished and there's somewhere else to be: make the Next button hard to miss
   const nudge = !!next && !next.here && (!here || here.done);
   return (
-    <div className="w-full border-b border-meter-900/60 bg-zinc-950/80 px-4 py-2">
+    <div className="w-full border-b border-zinc-800 bg-zinc-950/80 px-4 py-2">
       <div className="max-w-6xl mx-auto flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <span className="text-[11px] font-mono text-zinc-400 shrink-0">
-          ASSIGNMENT: <strong className="text-meter-300">{title}</strong>
+          ASSIGNMENT: <strong className="text-zinc-100">{title}</strong>
         </span>
         {/* Phones: just "Step 2 of 5" */}
         <span className="sm:hidden text-[11px] font-mono font-bold text-zinc-300">
@@ -42,6 +46,7 @@ export const AssignmentBar: React.FC<{ title: string; steps: AssignmentStep[] }>
               <React.Fragment key={s.id}>
                 {i > 0 && <span className="text-zinc-600 text-xs">›</span>}
                 <button
+                  data-accent={stepAccent(s.id)}
                   onClick={s.go}
                   title={s.done ? `Done: ${s.label}` : `Go to ${s.label}`}
                   className={`flex items-center gap-1.5 rounded-md border py-0.5 pl-1.5 pr-2 text-[12px] font-mono font-bold leading-tight transition-colors ${
@@ -69,6 +74,7 @@ export const AssignmentBar: React.FC<{ title: string; steps: AssignmentStep[] }>
         </div>
         {next && !next.here && (
           <button
+            data-accent={stepAccent(next.id)}
             onClick={next.go}
             className={`ml-auto shrink-0 px-3 py-1 rounded-md bg-meter-500 hover:bg-meter-400 text-zinc-950 text-xs font-bold ${nudge ? 'animate-pulse' : ''}`}
           >
@@ -91,7 +97,7 @@ export const ReportSteps: React.FC<{ steps: AssignmentStep[] }> = ({ steps }) =>
       </div>
     );
   return (
-    <div className="rounded-lg border-2 border-meter-600/70 bg-meter-950/30 px-4 py-3 text-sm text-zinc-200 flex flex-col gap-2">
+    <div data-accent="yellow" className="rounded-lg border-2 border-meter-600/70 bg-meter-950/30 px-4 py-3 text-sm text-zinc-200 flex flex-col gap-2">
       <div>
         <strong className="block text-meter-300 text-base">Not finished yet!</strong>
         <span className="text-xs text-zinc-400">Your code only has what you've finished. Do these first, then come back here for your code:</span>

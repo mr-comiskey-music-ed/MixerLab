@@ -155,7 +155,7 @@ export const ABSwitch: React.FC<{
       onClick={isPlaying ? onStop : onPlay}
       disabled={loading}
       className={`px-5 py-3 rounded-lg font-mono font-bold text-sm transition-colors ${
-        loading ? 'bg-zinc-700 text-zinc-400' : isPlaying ? 'bg-amber-600 hover:bg-amber-500 text-white' : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+        loading ? 'bg-zinc-700 text-zinc-400' : isPlaying ? 'bg-amber-500 hover:bg-amber-400 text-zinc-950' : 'bg-emerald-500 hover:bg-emerald-400 text-zinc-950'
       }`}
     >
       {loading ? 'LOADING…' : isPlaying ? '■ STOP' : '▶ PLAY'}

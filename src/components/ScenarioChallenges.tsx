@@ -399,20 +399,20 @@ export const ScenarioChallenges: React.FC<ScenarioChallengesProps> = ({
           )}
 
           {solved && (
-            <div className="flex flex-col gap-2.5 rounded-lg border border-emerald-600/70 bg-emerald-950/50 px-3 py-2.5">
+            <div className="flex flex-col gap-2.5 rounded-lg border border-meter-500/60 bg-meter-950/40 px-3 py-2.5">
               <p className="font-mono text-[13px] text-zinc-200 max-w-3xl">
-                <span className="font-bold text-emerald-300">✓ Solved. </span>
+                <span className="font-bold text-meter-300">✓ Solved. </span>
                 {solved.feedback}
               </p>
               {nextScenario ? (
                 <button
                   onClick={() => handleLoadScenario(nextScenario)}
-                  className="self-start px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 font-mono font-extrabold text-xs transition-colors"
+                  className="self-start px-4 py-1.5 rounded-lg bg-meter-400 hover:bg-meter-300 text-zinc-950 font-mono font-extrabold text-xs transition-colors"
                 >
                   NEXT SCENARIO →
                 </button>
               ) : (
-                <span className="font-mono text-xs font-bold text-emerald-300">That's all {list.length}!</span>
+                <span className="font-mono text-xs font-bold text-meter-300">That's all {list.length}!</span>
               )}
             </div>
           )}
