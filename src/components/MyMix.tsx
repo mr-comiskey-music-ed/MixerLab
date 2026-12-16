@@ -105,7 +105,7 @@ export const MyMix: React.FC<MyMixProps> = ({
             rows={6}
             maxLength={2000}
             placeholder="I wanted this mix to feel... so I..."
-            className="w-full bg-zinc-950 border border-zinc-800 rounded-lg p-3 text-sm text-zinc-100 focus:outline-none focus:border-orange-500 leading-relaxed select-text"
+            className="w-full bg-zinc-950 border border-zinc-800 rounded-lg p-3 text-sm text-zinc-100 focus:border-orange-500 leading-relaxed select-text"
           />
           <div className="flex justify-between text-[11px] font-mono">
             <span className={words >= MY_MIX_MIN_WORDS ? 'text-emerald-400' : 'text-zinc-500'}>

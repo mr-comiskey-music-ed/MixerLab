@@ -57,6 +57,34 @@
     font-family: var(--font-display);
     letter-spacing: 0.02em;
   }
+  /* One visible keyboard focus ring everywhere, in the current tab's meter colour. */
+  :focus-visible {
+    outline: 2px solid var(--acc-300);
+    outline-offset: 2px;
+  }
+}
+
+/* Students who ask their device for less motion don't get endless pulsing. */
+@media (prefers-reduced-motion: reduce) {
+  .animate-pulse,
+  .animate-ping {
+    animation: none !important;
+  }
+  html {
+    scroll-behavior: auto !important;
+  }
+}
+
+.sr-only-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 /* Custom hardware skeuomorphic fader sliders */

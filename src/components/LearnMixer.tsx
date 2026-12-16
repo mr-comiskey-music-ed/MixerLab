@@ -877,6 +877,9 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
       >
         ← BACK
       </button>
+      {!done && (
+        <span className="ml-auto mr-3 font-mono text-[11px] text-zinc-400 text-right">Finish TRY IT to continue</span>
+      )}
       <button
         onClick={handleNext}
         disabled={!done}

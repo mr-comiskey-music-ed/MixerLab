@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ChannelSettings, MasterSettings } from '../types/audio';
 import { BUILTIN_SONGS } from '../audio/songs';
 import { makeDefaultChannels, makeDefaultMaster } from '../utils/mixDefaults';
+import { announce } from '../utils/announce';
 
 export interface ReferenceTarget {
   channelId: number;
@@ -176,6 +177,7 @@ export const MatchTheMix: React.FC<MatchTheMixProps> = ({
 
     const overall = Math.round(totalScoreSum / currentProfile.targets.length);
     setEvaluationResult({ overallScore: overall, breakdown });
+    announce(`Your mix is ${overall} percent of the way to the reference.`);
     onSaveMatchScore(currentProfile.id, overall);
   };
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { audioEngine } from '../audio/audioEngine';
 import { ScenarioItem, ChannelSettings, MasterSettings } from '../types/audio';
+import { announce } from '../utils/announce';
 
 interface ScenarioChallengesProps {
   channels: ChannelSettings[];
@@ -258,6 +259,7 @@ export const ScenarioChallenges: React.FC<ScenarioChallengesProps> = ({
     recordScoreRef.current(currentScenario.id, result.score);
     if (prevPassedRef.current) return;
     prevPassedRef.current = true;
+    announce(`Solved. ${result.feedback}`);
 
     // Just solved: end any knob or fader drag so a still-moving hand can't un-solve it, then show the result.
     if (document.activeElement instanceof HTMLElement) document.activeElement.blur();

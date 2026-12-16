@@ -7,6 +7,7 @@ import { BUILTIN_SONGS } from '../../audio/songs';
 import { GraphicEQ, GeqOverlay } from '../GraphicEQ';
 import { FREQ_BAND_LEVELS, freqBandChange, makeFreqBandQuestions, levelPct } from './levels';
 import { QuizHeader, LevelResults, ABSwitch, useHotkeys, KeyHint, LoadError } from './QuizParts';
+import { announce } from '../../utils/announce';
 
 interface Props {
   levelIndex: number;
@@ -138,6 +139,7 @@ export const FreqBandId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit, 
     const next = [...picks];
     next[qIndex] = id;
     setPicks(next);
+    announce(id === answerId ? 'Correct.' : 'Not quite. The right answer is now highlighted.');
   };
 
   const goNext = () => {

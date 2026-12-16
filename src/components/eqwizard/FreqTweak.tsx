@@ -10,6 +10,7 @@ import {
   makeTweakQuestion, makeTweakPlan, tweakScore, levelPct
 } from './levels';
 import { QuizHeader, LevelResults, ABSwitch, useHotkeys, KeyHint, LoadError } from './QuizParts';
+import { announce } from '../../utils/announce';
 
 interface Props {
   levelIndex: number;
@@ -157,6 +158,7 @@ export const FreqTweak: React.FC<Props> = ({ levelIndex, best, onDone, onQuit, o
     const s = [...scores];
     s[qIndex] = r.total;
     setScores(s);
+    announce(`Scored ${Math.round(r.total)} percent on this question.`);
     const a = [...answers];
     a[qIndex] = { ...knobs };
     setAnswers(a);

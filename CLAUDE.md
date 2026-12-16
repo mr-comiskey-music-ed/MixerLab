@@ -173,16 +173,17 @@ A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
   assigned part is done; the red/yellow/green colours apply after.
   "Not finished yet!" is always yellow. Class average shows "—" for
   parts no one has done.
+- Accessibility (done): App has one hidden polite live region
+  (`#sr-status`); call `announce()` from `src/utils/announce.ts` for
+  things students notice on screen (scenario solved, right/wrong in What
+  Changed? and EQ Wizard, Match score, code ready). A global
+  `:focus-visible` ring in the tab's meter colour replaces per-element
+  `focus:outline-none`. Pulse animations stop under reduced motion.
+  Learn shows "Finish TRY IT to continue" beside a grey NEXT.
 
 ## Wanted, not done yet
 - Merge the `touch-hold-to-grab` branch once tested on a touch device
 - Rest of the Dec 2026 design review (full list in `.impeccable/critique/`):
-  1. Screen readers and focus: one polite live region in App (solved,
-     right/wrong, saved, code generated); a global `:focus-visible` ring
-     and removing `outline-none` overrides (song select, Grade Report,
-     My Mix); `motion-reduce` on the pulse animations; a label for the
-     master volume slider; Learn's grey NEXT shows "Finish TRY IT to
-     continue" next to it.
   2. Grade Report ending: keep the score, add a short summary of the
      student's own choices before the code; mark a code "out of date"
      once more work is done; tidy the parts grid so GENERATE is higher.

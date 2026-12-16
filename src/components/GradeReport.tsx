@@ -4,6 +4,7 @@ import { ChannelSettings, MasterSettings, MyMix, StudentSubmission, EqWizardScor
 import { BUILTIN_SONGS } from '../audio/songs';
 import { summarizeMixChanges } from '../utils/mixChanges';
 import { encodeSubmission, decodeSubmission, extractCodes } from '../utils/submissionCodec';
+import { announce } from '../utils/announce';
 import {
   Assignment, AssignmentItem, ASSIGNMENT_ITEMS, EVERYTHING, GradePart, LevelMap, LevelResult, assignmentName, buildAssignmentLink,
   computeGrade, fmtSecs, isEverything, itemsToLetters, lettersToItems, levelCatalog, levelsToParam, paramToLevels
@@ -181,6 +182,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
     }
     setCodeError('');
     setGeneratedCode(await encodeSubmission(buildMySubmission()));
+    announce('Your submission code is ready. Use Copy Code, then paste it into Google Classroom.');
     setCopied(false);
   };
 
@@ -386,7 +388,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
               placeholder="e.g. Alex R."
               value={studentName}
               onChange={(e) => setStudentName(e.target.value)}
-              className="bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-100 focus:outline-none focus:border-zinc-400 font-mono select-text"
+              className="bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-100 focus:border-zinc-400 font-mono select-text"
             />
           </div>
         </div>
@@ -442,7 +444,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
               readOnly
               value={generatedCode}
               rows={3}
-              className="w-full bg-zinc-900 border border-zinc-800 rounded p-2 text-[10px] font-mono text-zinc-400 break-all select-all resize-none focus:outline-none"
+              className="w-full bg-zinc-900 border border-zinc-800 rounded p-2 text-[10px] font-mono text-zinc-400 break-all select-all resize-none"
             />
             <span className="text-[10px] font-mono text-zinc-500">
               Paste this whole code into your Google Classroom assignment. If you keep working, generate a new code
@@ -542,7 +544,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
             onChange={(e) => setLinkTitle(e.target.value)}
             maxLength={60}
             placeholder="Assignment name (optional), e.g. Unit 3 Ear Training"
-            className="bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-100 focus:outline-none focus:border-zinc-400 font-mono select-text"
+            className="bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-2 text-xs text-zinc-100 focus:border-zinc-400 font-mono select-text"
           />
           {assignmentLink ? (
             <div className="flex flex-col sm:flex-row gap-2">
@@ -583,7 +585,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
             onChange={(e) => setBatchInput(e.target.value)}
             rows={4}
             placeholder="Paste a list of codes, or copy the whole Google Classroom page. Names and other text are ignored."
-            className="w-full bg-zinc-950 border border-zinc-800 rounded-lg p-3 text-xs font-mono text-zinc-200 focus:outline-none focus:border-zinc-400 select-text"
+            className="w-full bg-zinc-950 border border-zinc-800 rounded-lg p-3 text-xs font-mono text-zinc-200 focus:border-zinc-400 select-text"
           />
           <button
             onClick={handleVerifyBatch}
@@ -1122,7 +1124,7 @@ const ClassGrid: React.FC<{
                 <span className="relative inline-block group">
                   <button
                     type="button"
-                    className="underline decoration-dotted decoration-zinc-600 underline-offset-2 hover:text-zinc-200 focus:text-zinc-200 focus:outline-none cursor-help"
+                    className="underline decoration-dotted decoration-zinc-600 underline-offset-2 hover:text-zinc-200 focus:text-zinc-200 cursor-help"
                     aria-label={`${c.title}${c.about ? `: ${c.about}` : ''}`}
                   >
                     {c.head}

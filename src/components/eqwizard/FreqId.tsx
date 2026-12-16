@@ -6,6 +6,7 @@ import { GraphicEQ, GeqOverlay } from '../GraphicEQ';
 import { FREQ_ID_LEVELS, makeFreqIdQuestions, bandScore, levelPct, COLORS } from './levels';
 import { QuizHeader, HeadphonesNote, LevelResults, useHotkeys, KeyHint } from './QuizParts';
 import { postToneScore, ToneBoardLevel } from '../../utils/toneBoard';
+import { announce } from '../../utils/announce';
 
 interface Props {
   levelIndex: number;
@@ -87,6 +88,8 @@ export const FreqId: React.FC<Props> = ({ levelIndex, best, onDone, onQuit, onNe
     const next = [...picks];
     next[qIndex] = id;
     setPicks(next);
+    const sc = scoreFor(qIndex, id) ?? 0;
+    announce(sc >= 100 ? 'Correct.' : sc > 0 ? `Close: ${sc} percent. The right answer is now highlighted.` : 'Not quite. The right answer is now highlighted.');
   };
 
   const goNext = () => {

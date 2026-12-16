@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { ChannelSettings, MasterSettings } from '../types/audio';
 import { makeDefaultChannels, makeDefaultMaster } from '../utils/mixDefaults';
+import { announce } from '../utils/announce';
 
 export const WHAT_CHANGED_QUESTIONS = 8;
 /** What Changed? always uses Quack: a full sound, and it loops cleanly. */
@@ -244,6 +245,8 @@ export const WhatChanged: React.FC<WhatChangedProps> = ({
     const next = [...answers];
     next[qIndex] = optionIdx;
     setAnswers(next);
+    const right = question.options.findIndex((o) => o.channelIdx === question.channelIdx && o.changeId === question.changeId);
+    announce(optionIdx === right ? 'Correct. Nice ears!' : `Not quite. It was: ${labelFor(question.options[right])}`);
   };
 
   const goNext = () => {

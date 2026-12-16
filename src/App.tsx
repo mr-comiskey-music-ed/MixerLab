@@ -628,6 +628,8 @@ export default function App() {
 
   return (
     <div data-accent={tabAccent(activeTab)} className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col selection:bg-meter-500 selection:text-black">
+      {/* Screen-reader announcements (see utils/announce.ts) */}
+      <div id="sr-status" role="status" aria-live="polite" className="sr-only-live" />
       <TransportHeader
         currentSongId={currentSongId}
         onSelectSong={handleSelectSong}
