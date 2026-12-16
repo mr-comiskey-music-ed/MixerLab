@@ -176,6 +176,27 @@ A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
 
 ## Wanted, not done yet
 - Merge the `touch-hold-to-grab` branch once tested on a touch device
+- Rest of the Dec 2026 design review (full list in `.impeccable/critique/`):
+  1. Screen readers and focus: one polite live region in App (solved,
+     right/wrong, saved, code generated); a global `:focus-visible` ring
+     and removing `outline-none` overrides (song select, Grade Report,
+     My Mix); `motion-reduce` on the pulse animations; a label for the
+     master volume slider; Learn's grey NEXT shows "Finish TRY IT to
+     continue" next to it.
+  2. Grade Report ending: keep the score, add a short summary of the
+     student's own choices before the code; mark a code "out of date"
+     once more work is done; tidy the parts grid so GENERATE is higher.
+  3. Teacher desk: put the desk first (collapse the student report)
+     when Teacher Tools is open; say which pasted ML3 lines couldn't be
+     read; sticky first column / scroll cue on the class grid.
+  4. Smaller ones: first visit lands on Learn (or a "New here? Start
+     with LEARN" banner); hide the header transport on Grade Report and
+     on screens with their own Play; LOAD MULTITRACK only on Mix
+     Console; My Mix shouldn't inherit Match the Mix's song; phone
+     assignment bar shows the next part's name; tab strip scroll cue on
+     phones; `?l=` scenario numbers match the on-screen order; EQ
+     Wizard's ✕ says "Quit level" and confirms mid-run; larger touch
+     targets; lazy-load EQ Wizard and the teacher desk.
 
 ## Working style
 Start from the teaching goal, then shape features around it. Suggest
