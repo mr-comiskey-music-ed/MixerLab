@@ -20,8 +20,23 @@ import { type WorkSnapshot, hasWork, loadSaved, writeSaved, clearSaved } from '.
 import { SaveIndicator, RestorePrompt, type SaveStatus } from './components/AutosaveUI';
 
 // Loaded only when first opened, so the console starts faster on Chromebooks.
-const EqWizard = lazy(() => import('./components/eqwizard/EqWizard').then((m) => ({ default: m.EqWizard })));
-const GradeReport = lazy(() => import('./components/GradeReport').then((m) => ({ default: m.GradeReport })));
+const loadEqWizard = () => import('./components/eqwizard/EqWizard');
+const loadGradeReport = () => import('./components/GradeReport');
+const EqWizard = lazy(() => loadEqWizard().then((m) => ({ default: m.EqWizard })));
+const GradeReport = lazy(() => loadGradeReport().then((m) => ({ default: m.GradeReport })));
+
+// Kept out of the first download, then fetched quietly once the page has settled,
+// so these tabs open at once on slow school Wi-Fi (the browser reuses the same module).
+if (typeof window !== 'undefined') {
+  const prefetch = () => {
+    loadGradeReport().catch(() => {});
+    loadEqWizard().catch(() => {});
+  };
+  window.addEventListener('load', () => {
+    if ('requestIdleCallback' in window) window.requestIdleCallback(prefetch, { timeout: 4000 });
+    else setTimeout(prefetch, 1500);
+  });
+}
 const TabLoading = () => <p className="w-full text-center py-16 font-mono text-xs text-zinc-400">Loading…</p>;
 
 type MixState = { channels: ChannelSettings[]; master: MasterSettings };

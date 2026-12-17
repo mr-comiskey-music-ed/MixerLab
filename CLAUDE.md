@@ -211,7 +211,9 @@ A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
 - Phone assignment bar reads "Step 1 of 3: Learn".
 - EQ Wizard's close button says "✕ Quit level" and asks first once an
   answer has been given.
-- EQ Wizard and Grade Report are lazy-loaded (main bundle ~466 kB).
+- EQ Wizard and Grade Report are lazy-loaded (main bundle ~466 kB), then
+  prefetched when the browser is idle after page load so the tabs open
+  at once.
 - Learn TRY IT (Dec 2026 feedback): a step counts once its control has
   moved since the step opened, even if put back (LOW CUT on/off, pan
   back to C). Step 1 needs PEAK on, then GAIN down until it goes out.
