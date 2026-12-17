@@ -19,8 +19,10 @@ intention and explaining their choices.
 - Deployed on Vercel at mixerlab.mrcomiskey.com. Work on a
   branch and don't push to main unless I say so.
 - Touch screens must clearly separate swipe-to-scroll from
-  touch-and-drag on knobs. A hold-to-grab fix (swipe scrolls, hold then
-  drag turns) is on the `touch-hold-to-grab` branch, not yet merged.
+  touch-and-drag on knobs. Hold-to-grab (swipe scrolls, hold ~150 ms
+  then drag turns, double tap resets; `src/utils/useTouchGrab.ts`) is
+  merged, alongside keyboard knob control. Not yet tested on a real
+  touch device.
 
 ## Tech
 - Vite + React 19 + TypeScript + Tailwind v4. `npm run dev` (port 3000),
@@ -144,8 +146,8 @@ Three sections, each 6 levels x 8 questions:
 ## Design review (Dec 2026)
 A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
 - Knobs are keyboard sliders (Tab to focus; arrows, Shift+arrow fine,
-  Page Up/Down, Home/Delete resets). Keep this when merging
-  `touch-hold-to-grab`, which also edits `Knob.tsx`.
+  Page Up/Down, Home/Delete resets). Kept through the
+  `touch-hold-to-grab` merge.
 - Console strip uses `safe center` so channel 1 is reachable on phones.
 - Leave the small 8-10px console lettering and the purple/indigo knob
   colours as they are.
@@ -212,9 +214,8 @@ A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
 - EQ Wizard and Grade Report are lazy-loaded (main bundle ~466 kB).
 
 ## Wanted, not done yet
-- Merge the `touch-hold-to-grab` branch once tested on a touch device
-- Console button touch sizes are untouched; revisit with the
-  `touch-hold-to-grab` merge.
+- Test hold-to-grab knobs on a real touch device (Chromebook/tablet).
+- Console button touch sizes are untouched; revisit after that test.
 
 ## Working style
 Start from the teaching goal, then shape features around it. Suggest
