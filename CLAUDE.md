@@ -212,6 +212,21 @@ A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
 - EQ Wizard's close button says "✕ Quit level" and asks first once an
   answer has been given.
 - EQ Wizard and Grade Report are lazy-loaded (main bundle ~466 kB).
+- Learn TRY IT (Dec 2026 feedback): a step counts once its control has
+  moved since the step opened, even if put back (LOW CUT on/off, pan
+  back to C). Step 1 needs PEAK on, then GAIN down until it goes out.
+  Step 3 switches to Drums and step 4 to White Noise automatically;
+  leaving step 3 turns COMP back off. Faders reset on double tap. Step
+  10's NEXT sits above the console. The last step offers GO TO
+  CHALLENGES and GO TO CONSOLE. Test noise is ~-27 dBFS RMS, level with
+  the drums.
+- Digital EQ graph draws at screen size and pixel density (sharp), and
+  its spectrum uses 1024 bins (it was reading 256 as 1024, drawing
+  everything two octaves low with nothing above ~6 kHz).
+- Signal flow chart uses Learn's order and words (INPUT, GAIN, LOW CUT,
+  COMP, EQ, AUX SEND, MUTE, PAN, FADER, FX SEND, MAIN MIX), shows the
+  channel's live settings, outlines in amber what could silence it,
+  and wraps instead of scrolling sideways.
 
 ## Wanted, not done yet
 - Test hold-to-grab knobs on a real touch device (Chromebook/tablet).

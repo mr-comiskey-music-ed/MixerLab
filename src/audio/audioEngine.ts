@@ -584,7 +584,7 @@ export class AudioEngine {
 
       // Ultra-low latency RTA analyser for Parametric EQ spectrum view
       const rtaAnalyser = this.ctx.createAnalyser();
-      rtaAnalyser.fftSize = 512;
+      rtaAnalyser.fftSize = 2048; // 1024 bins: DigitalConsole reads exactly 1024
       rtaAnalyser.smoothingTimeConstant = 0.0;
       rtaAnalyser.minDecibels = -90;
       rtaAnalyser.maxDecibels = -10;

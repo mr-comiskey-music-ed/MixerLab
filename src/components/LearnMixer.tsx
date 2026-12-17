@@ -30,6 +30,8 @@ interface LearnMixerProps {
   onPlay: () => void;
   onPause: () => void;
   onGoToConsole?: () => void;
+  /** Shown as a second way out at the end of Learn (left out when no challenge is assigned). */
+  onGoToChallenges?: () => void;
   /** Steps finished so far (1-based). Kept by the app so progress survives leaving the tab and reaches the grade report. */
   completedLearnSteps?: number[];
   onStepComplete?: (step: number) => void;
@@ -37,6 +39,8 @@ interface LearnMixerProps {
 
 // Generate pink or white noise buffer for frequency/filter learning
 function generateNoiseBuffer(ctx: AudioContext, type: 'white' | 'pink', duration: number = 4.0): AudioBuffer {
+  // About -27 dBFS RMS, level with Card Game's drums, so both reach PEAK at a similar GAIN
+  const LEVEL = 0.25;
   const sampleRate = ctx.sampleRate;
   const numSamples = Math.floor(sampleRate * duration);
   const buffer = ctx.createBuffer(2, numSamples, sampleRate);
@@ -51,7 +55,7 @@ function generateNoiseBuffer(ctx: AudioContext, type: 'white' | 'pink', duration
       const white = (Math.random() * 2 - 1);
       // Low-frequency weighted noise (<150Hz rumble component)
       lowAccum = lowAccum * 0.985 + white * 0.015;
-      const sample = white * 0.22 + lowAccum * 2.2;
+      const sample = (white * 0.22 + lowAccum * 2.2) * LEVEL;
       left[i] = sample;
       right[i] = sample;
     }
@@ -66,7 +70,7 @@ function generateNoiseBuffer(ctx: AudioContext, type: 'white' | 'pink', duration
       b3 = 0.86650 * b3 + white * 0.3104856;
       b4 = 0.55000 * b4 + white * 0.5329522;
       b5 = -0.7616 * b5 - white * 0.0168980;
-      const pink = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.09;
+      const pink = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.09 * LEVEL;
       b6 = white * 0.115926;
       left[i] = pink;
       right[i] = pink;
@@ -88,6 +92,7 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
   onPlay,
   onPause,
   onGoToConsole,
+  onGoToChallenges,
   completedLearnSteps = [],
   onStepComplete
 }) => {
@@ -109,6 +114,39 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
   const ch = channels[chIdx] || channels[0];
   const meter = meterLevels.channels[chIdx] || { level: 0, clipped: false };
   const compGr = meter.compGr ?? 0;
+
+  // A step's TRY IT counts once its control has been moved since the step opened, even if
+  // the student puts it back (switching LOW CUT on and off, panning back to center, ...).
+  const isClippingNow = meter.clipped || ch.gain >= 16;
+  const stepStart = useRef<{ step: number; ch: ChannelSettings; master: MasterSettings } | null>(null);
+  const [moved, setMoved] = useState<Record<number, boolean>>({});
+  const [peakGain, setPeakGain] = useState<number | null>(null); // highest GAIN seen with PEAK on (step 1)
+  useEffect(() => {
+    stepStart.current = { step: currentStep, ch, master };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentStep]);
+  useEffect(() => {
+    const start = stepStart.current;
+    if (!start || start.step !== currentStep || moved[currentStep]) return;
+    const a = start.ch;
+    const far = (x: number, y: number, d: number) => Math.abs(x - y) >= d;
+    let hit = false;
+    switch (currentStep) {
+      case 1:
+        if (isClippingNow && (peakGain === null || ch.gain > peakGain)) setPeakGain(ch.gain);
+        // PEAK came on, then GAIN came down until the light went out
+        hit = peakGain !== null && !isClippingNow && ch.gain <= peakGain - 1;
+        break;
+      case 2: hit = ch.lowCut100Hz !== a.lowCut100Hz; break;
+      case 4: hit = far(ch.eqHigh, a.eqHigh, 1.5) || far(ch.eqMid, a.eqMid, 1.5) || far(ch.eqLow, a.eqLow, 1.5) || ch.eqMidFreq !== a.eqMidFreq; break;
+      case 5: hit = far(ch.aux1Pre, a.aux1Pre, 3) || far(ch.fxPost, a.fxPost, 3) || far(master.fxReturn, start.master.fxReturn, 3); break;
+      case 6: hit = far(ch.pan, a.pan, 0.15); break;
+      case 7: hit = ch.soloPfl !== a.soloPfl || ch.mute !== a.mute; break;
+      case 8: hit = far(ch.faderLevel, a.faderLevel, 2); break;
+      case 9: hit = far(master.mainFader, start.master.mainFader, 1.5); break;
+    }
+    if (hit) setMoved((m) => ({ ...m, [currentStep]: true }));
+  }, [currentStep, ch, master, isClippingNow, peakGain, moved]);
 
   // Step 3 unlocks once the compressor light has reached yellow (6 dB+ of gain reduction)
   useEffect(() => {
@@ -147,6 +185,29 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
     };
   }, []);
 
+  // Steps that name a sound switch to it; the compressor from step 3 doesn't carry into later steps
+  const prevStep = useRef(currentStep);
+  useEffect(() => {
+    const want = ({ 3: 'song', 4: 'white_noise' } as const)[currentStep as 3 | 4];
+    if (want && want !== activeAudioSource) setNoiseSource(want);
+    if (prevStep.current === 3 && currentStep !== 3 && ch.comp > 0) onUpdateChannel(chIdx, { ...ch, comp: 0 });
+    prevStep.current = currentStep;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentStep]);
+
+  // Double tap resets a fader on touch screens (double-click does it with a mouse)
+  const lastTouchTime = useRef(0);
+  const doubleTapReset = (reset: () => void) => (e: React.TouchEvent) => {
+    const now = Date.now();
+    if (now - lastTouchTime.current < 350) {
+      e.preventDefault();
+      reset();
+      lastTouchTime.current = 0;
+      return;
+    }
+    lastTouchTime.current = now;
+  };
+
   const handleChannelField = <K extends keyof ChannelSettings>(
     field: K,
     val: ChannelSettings[K]
@@ -167,32 +228,31 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
     switch (step) {
       case 1:
         // Gain adjusted away from unity, or driven hot into peak clipping
-        return (ch.gain >= 6 || ch.gain <= -6) || !!completedSteps[1];
+        return !!moved[1] || !!completedSteps[1];
       case 2:
-        // Strictly require 100Hz Low Cut button to be ON.
-        // +48V and Hi-Z do NOT satisfy this task!
-        return Boolean(ch.lowCut100Hz);
+        // LOW CUT switched (on or off); +48V and Hi-Z don't count
+        return !!moved[2] || !!completedSteps[2];
       case 3:
         // Compressor turned up far enough (while audio plays) to light up yellow or red
         return compReachedSolid || !!completedSteps[3];
       case 4:
         // EQ knobs adjusted
-        return Math.abs(ch.eqHigh) >= 1.5 || Math.abs(ch.eqMid) >= 1.5 || Math.abs(ch.eqLow) >= 1.5 || ch.eqMidFreq !== 2500 || !!completedSteps[4];
+        return !!moved[4] || !!completedSteps[4];
       case 5:
         // Aux or FX send adjusted
-        return ch.aux1Pre > -55 || ch.fxPost > -55 || master.fxReturn > -55 || !!completedSteps[5];
+        return !!moved[5] || !!completedSteps[5];
       case 6:
         // Pan adjusted
-        return Math.abs(ch.pan) >= 0.15 || !!completedSteps[6];
+        return !!moved[6] || !!completedSteps[6];
       case 7:
         // Solo or Mute toggled
-        return ch.soloPfl || ch.mute || !!completedSteps[7];
+        return !!moved[7] || !!completedSteps[7];
       case 8:
         // Channel Fader moved away from 0dB
-        return Math.abs(ch.faderLevel) >= 2 || ch.faderLevel <= -10 || !!completedSteps[8];
+        return !!moved[8] || !!completedSteps[8];
       case 9:
         // Master Fader moved
-        return Math.abs(master.mainFader) >= 1.5 || master.mainFader <= -5 || !!completedSteps[9];
+        return !!moved[9] || !!completedSteps[9];
       case 10:
         // Dragging/manipulating EQ controls on the digital board
         return step9EqInteracted || !!completedSteps[10];
@@ -330,7 +390,7 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
       title: 'Channel Fader',
       what: 'The fader sets how loud this channel is in the mix compared to the others.',
       details: ['0 dB (unity) is the home position.', 'The fader is most precise near 0 dB. Near the bottom, small moves make big changes.'],
-      task: 'Move the fader up and down. Double-click it to snap back to 0 dB.',
+      task: 'Move the fader up and down. Double-click (or double-tap) it to snap back to 0 dB.',
       tip: 'If a fader has to sit way down or way up to sound right, fix the gain instead so the fader can stay near 0 dB.'
     },
     {
@@ -666,8 +726,9 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
                 e.preventDefault();
                 handleChannelField('faderLevel', 0);
               }}
+              onTouchStart={doubleTapReset(() => handleChannelField('faderLevel', 0))}
               className="fader-vertical h-40 w-8"
-              title={`Fader: ${ch.faderLevel > 0 ? '+' : ''}${ch.faderLevel.toFixed(1)} dB\n(double click to reset)`}
+              title={`Fader: ${ch.faderLevel > 0 ? '+' : ''}${ch.faderLevel.toFixed(1)} dB\n(double click or double tap to reset)`}
             />
           </div>
         </div>
@@ -801,8 +862,9 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
                 e.preventDefault();
                 handleMasterField('mainFader', 0);
               }}
+              onTouchStart={doubleTapReset(() => handleMasterField('mainFader', 0))}
               className="fader-vertical fader-master h-40 w-10"
-              title={`Main Mix: ${master.mainFader > 0 ? '+' : ''}${master.mainFader.toFixed(1)} dB\n(double click to reset)`}
+              title={`Main Mix: ${master.mainFader > 0 ? '+' : ''}${master.mainFader.toFixed(1)} dB\n(double click or double tap to reset)`}
             />
           </div>
         </div>
@@ -833,7 +895,7 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
       ))}
       <button
         onClick={isPlaying ? onPause : onPlay}
-        className={`ml-auto px-3 py-1 rounded font-bold text-zinc-950 transition-colors ${isPlaying ? 'bg-amber-500 hover:bg-amber-400' : 'bg-emerald-500 hover:bg-emerald-400'}`}
+        className={`ml-auto w-24 shrink-0 py-1 rounded font-bold text-zinc-950 text-center whitespace-nowrap transition-colors ${isPlaying ? 'bg-amber-500 hover:bg-amber-400' : 'bg-emerald-500 hover:bg-emerald-400'}`}
       >
         {isPlaying ? '❚❚ PAUSE' : '▶ PLAY'}
       </button>
@@ -880,16 +942,39 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
       {!done && (
         <span className="ml-auto mr-3 font-mono text-[11px] text-zinc-400 text-right">Finish TRY IT to continue</span>
       )}
-      <button
-        onClick={handleNext}
-        disabled={!done}
-        title={done ? undefined : 'Do the TRY IT task to continue'}
-        className={`px-4 py-1.5 rounded font-mono text-xs font-bold transition-colors ${
-          done ? 'bg-meter-500 hover:bg-meter-400 text-zinc-950' : 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
-        }`}
-      >
-        {currentStep === stepsInfo.length ? 'GO TO MIX CONSOLE →' : 'NEXT →'}
-      </button>
+      {currentStep === stepsInfo.length && done ? (
+        <div className="flex flex-wrap justify-end gap-2">
+          {onGoToChallenges && (
+            <button
+              onClick={() => {
+                markStepComplete(currentStep);
+                onGoToChallenges();
+              }}
+              data-accent="yellow"
+              className="px-4 py-1.5 rounded font-mono text-xs font-bold bg-meter-500 hover:bg-meter-400 text-zinc-950 transition-colors"
+            >
+              GO TO CHALLENGES →
+            </button>
+          )}
+          <button
+            onClick={handleNext}
+            className="px-4 py-1.5 rounded font-mono text-xs font-bold bg-meter-500 hover:bg-meter-400 text-zinc-950 transition-colors"
+          >
+            GO TO CONSOLE →
+          </button>
+        </div>
+      ) : (
+        <button
+          onClick={handleNext}
+          disabled={!done}
+          title={done ? undefined : 'Do the TRY IT task to continue'}
+          className={`px-4 py-1.5 rounded font-mono text-xs font-bold transition-colors ${
+            done ? 'bg-meter-500 hover:bg-meter-400 text-zinc-950' : 'bg-zinc-800 text-zinc-500 cursor-not-allowed'
+          }`}
+        >
+          NEXT →
+        </button>
+      )}
     </div>
   );
 
@@ -944,6 +1029,7 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
               </div>
             </div>
           </div>
+          {nav}
           <div className="bg-zinc-950 p-3 sm:p-4 rounded-xl border border-zinc-800 overflow-x-auto flex justify-center">
               {step9View === 'digital' ? (
                 <div className="w-full">
@@ -975,7 +1061,6 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
                 </div>
               )}
           </div>
-          {nav}
         </div>
       ) : (
         <>

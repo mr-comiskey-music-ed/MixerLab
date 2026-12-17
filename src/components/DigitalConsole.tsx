@@ -104,14 +104,13 @@ export const DigitalConsole: React.FC<DigitalConsoleProps> = ({
   const getCanvasCoords = (e: React.PointerEvent<HTMLCanvasElement>) => {
     const canvas = canvasRef.current;
     if (!canvas) return { x: 0, y: 0, width: 720, height: 220 };
+    // Drawing happens in CSS pixels (the canvas is scaled for the screen's pixel density)
     const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
     return {
-      x: (e.clientX - rect.left) * scaleX,
-      y: (e.clientY - rect.top) * scaleY,
-      width: canvas.width,
-      height: canvas.height
+      x: e.clientX - rect.left - canvas.clientLeft,
+      y: e.clientY - rect.top - canvas.clientTop,
+      width: canvas.clientWidth,
+      height: canvas.clientHeight
     };
   };
 
@@ -126,8 +125,17 @@ export const DigitalConsole: React.FC<DigitalConsoleProps> = ({
     const rtaData = new Uint8Array(1024);
 
     const render = () => {
-      const width = canvas.width;
-      const height = canvas.height;
+      // Match the canvas to its on-screen size and pixel density so it stays sharp
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      const dpr = window.devicePixelRatio || 1;
+      const pw = Math.round(width * dpr);
+      const ph = Math.round(height * dpr);
+      if (canvas.width !== pw || canvas.height !== ph) {
+        canvas.width = pw;
+        canvas.height = ph;
+      }
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       ctx.clearRect(0, 0, width, height);
 
@@ -148,7 +156,7 @@ export const DigitalConsole: React.FC<DigitalConsoleProps> = ({
         ctx.stroke();
 
         ctx.fillStyle = '#52525b';
-        ctx.font = '9px monospace';
+        ctx.font = '10px monospace';
         ctx.fillText(f >= 1000 ? `${f / 1000}k` : `${f}`, x + 3, height - 6);
       });
 
@@ -162,7 +170,7 @@ export const DigitalConsole: React.FC<DigitalConsoleProps> = ({
         ctx.stroke();
 
         ctx.fillStyle = db === 0 ? '#a1a1aa' : '#52525b';
-        ctx.font = '9px monospace';
+        ctx.font = '10px monospace';
         ctx.fillText(`${db > 0 ? '+' : ''}${db}dB`, 6, y - 3);
       });
 
@@ -336,10 +344,10 @@ export const DigitalConsole: React.FC<DigitalConsoleProps> = ({
       ctx.setLineDash([3, 3]);
       ctx.beginPath();
       ctx.moveTo(0, y);
-      ctx.lineTo(ctx.canvas.width, y);
+      ctx.lineTo(ctx.canvas.clientWidth, y);
       if (isParametricMid) {
         ctx.moveTo(x, 0);
-        ctx.lineTo(x, ctx.canvas.height);
+        ctx.lineTo(x, ctx.canvas.clientHeight);
       }
       ctx.stroke();
       ctx.setLineDash([]);
@@ -378,7 +386,7 @@ export const DigitalConsole: React.FC<DigitalConsoleProps> = ({
     ctx.fill();
 
     // Floating parameter badge
-    ctx.font = 'bold 9px monospace';
+    ctx.font = 'bold 10px monospace';
     const metrics = ctx.measureText(badgeText);
     const pillW = metrics.width + 12;
     const pillH = 16;
@@ -386,7 +394,7 @@ export const DigitalConsole: React.FC<DigitalConsoleProps> = ({
     let pillY = y - 24;
 
     if (pillX < 4) pillX = 4;
-    if (pillX + pillW > ctx.canvas.width - 4) pillX = ctx.canvas.width - pillW - 4;
+    if (pillX + pillW > ctx.canvas.clientWidth - 4) pillX = ctx.canvas.clientWidth - pillW - 4;
     if (pillY < 4) pillY = y + 14;
 
     ctx.fillStyle = isActive ? 'rgba(9, 9, 11, 0.95)' : 'rgba(24, 24, 27, 0.9)';
@@ -499,12 +507,10 @@ export const DigitalConsole: React.FC<DigitalConsoleProps> = ({
     const canvas = canvasRef.current;
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
-    const scaleX = canvas.width / rect.width;
-    const scaleY = canvas.height / rect.height;
-    const x = (e.clientX - rect.left) * scaleX;
-    const y = (e.clientY - rect.top) * scaleY;
-    const width = canvas.width;
-    const height = canvas.height;
+    const x = e.clientX - rect.left - canvas.clientLeft;
+    const y = e.clientY - rect.top - canvas.clientTop;
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
 
     const lowX = freqToX(CONSOLE_LOW_HZ, width);
     const lowY = dbToY(eqLow, height);
@@ -817,8 +823,6 @@ export const DigitalConsole: React.FC<DigitalConsoleProps> = ({
                 {/* Canvas */}
                 <canvas
                   ref={canvasRef}
-                  width={680}
-                  height={160}
                   onPointerDown={handlePointerDown}
                   onPointerMove={handlePointerMove}
                   onPointerUp={handlePointerUp}

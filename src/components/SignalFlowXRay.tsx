@@ -6,183 +6,145 @@ interface SignalFlowXRayProps {
   onClose: () => void;
   channelId?: number;
   channelName?: string;
+  /** When given, each stop on the path shows this channel's current setting. */
   channelSettings?: ChannelSettings;
+}
+
+interface Stop {
+  label: string;
+  /** Tailwind text/border colours, matching the console's own controls */
+  text: string;
+  border: string;
+  main: string;
+  sub: string;
+  /** A send: a copy of the signal leaves here; the main path carries on */
+  send?: boolean;
+  /** Something on this stop could be why the channel is silent */
+  warn?: boolean;
+}
+
+const db = (v: number) => (v <= -59 ? '-∞ dB' : `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`);
+const eqDb = (v: number) => (Math.abs(v) < 0.5 ? '0' : `${v > 0 ? '+' : ''}${Math.round(v)}`);
+const pan = (v: number) => (Math.abs(v) < 0.05 ? 'C' : `${v < 0 ? 'L' : 'R'}${Math.round(Math.abs(v) * 100)}`);
+const hz = (v: number) => (v >= 1000 ? `${+(v / 1000).toFixed(1)}k` : `${Math.round(v)}`);
+
+/** The path through one channel, in the same order and words as Learn's Signal Flow step. */
+function stops(ch?: ChannelSettings): Stop[] {
+  const inputs = ch ? [ch.phantom48V && '+48V', ch.hiZ && 'Hi-Z', ch.phaseInvert && 'Ø INV'].filter(Boolean).join(' · ') : '';
+  return [
+    { label: 'INPUT', text: 'text-zinc-300', border: 'border-zinc-600', main: 'Mic or line', sub: inputs || 'cable in' },
+    { label: 'GAIN', text: 'text-red-400', border: 'border-red-500/60', main: ch ? db(ch.gain) : 'Level in', sub: 'watch PEAK', warn: !!ch && ch.gain <= -59 },
+    { label: 'LOW CUT', text: 'text-zinc-300', border: 'border-zinc-600', main: ch ? (ch.lowCut100Hz ? 'ON' : 'OFF') : 'On / off', sub: 'below 100 Hz' },
+    { label: 'COMP', text: 'text-orange-400', border: 'border-orange-500/60', main: ch ? (ch.comp > 0 ? `${Math.round(ch.comp)}%` : 'OFF') : 'One knob', sub: 'evens out level' },
+    {
+      label: 'EQ',
+      text: 'text-sky-400',
+      border: 'border-sky-500/60',
+      main: ch ? `${eqDb(ch.eqHigh)} / ${eqDb(ch.eqMid)} / ${eqDb(ch.eqLow)}` : 'HIGH MID LOW',
+      sub: ch ? `MID at ${hz(ch.eqMidFreq)} Hz` : 'shapes tone'
+    },
+    { label: 'AUX SEND', text: 'text-emerald-400', border: 'border-emerald-500/60', main: ch ? db(ch.aux1Pre) : 'Pre-fader', sub: 'to monitors', send: true },
+    { label: 'MUTE', text: 'text-zinc-300', border: 'border-zinc-600', main: ch ? (ch.mute ? 'MUTED' : 'off') : 'On / off', sub: 'silences channel', warn: !!ch?.mute },
+    { label: 'PAN', text: 'text-yellow-400', border: 'border-yellow-500/60', main: ch ? pan(ch.pan) : 'L — R', sub: 'left to right' },
+    { label: 'FADER', text: 'text-zinc-100', border: 'border-zinc-400', main: ch ? db(ch.faderLevel) : 'Level', sub: '0 dB is home', warn: !!ch && ch.faderLevel <= -59 },
+    { label: 'FX SEND', text: 'text-purple-400', border: 'border-purple-500/60', main: ch ? db(ch.fxPost) : 'Post-fader', sub: 'to the effect', send: true },
+    { label: 'MAIN MIX', text: 'text-meter-400', border: 'border-meter-500/70', main: 'All channels', sub: 'to speakers' }
+  ];
 }
 
 export const SignalFlowXRay: React.FC<SignalFlowXRayProps> = ({
   isOpen,
   onClose,
   channelId = 1,
-  channelName = 'Kick / Snare',
+  channelName = 'Drums',
+  channelSettings
 }) => {
   // Close on ESC key
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isOpen) {
-        onClose();
-      }
+      if (e.key === 'Escape' && isOpen) onClose();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
+  const path = stops(channelSettings);
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-[2px] p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-[2px] p-3 sm:p-4"
       onClick={onClose}
     >
       <div
-        className="bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl max-w-5xl w-full p-6 relative flex flex-col gap-6 text-zinc-200 max-h-[90vh] overflow-y-auto"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Signal flow for channel ${channelId}`}
+        className="bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl max-w-5xl w-full p-4 sm:p-6 relative flex flex-col gap-4 text-zinc-200 max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
-        <div className="flex items-center justify-between border-b border-zinc-800 pb-4">
-          <div className="flex items-center gap-3">
-            <span className="w-3 h-3 rounded-full bg-cyan-400 animate-pulse" />
-            <h2 className="text-xl font-bold text-cyan-400">
-              SIGNAL FLOW // CH {channelId}: {channelName}
+        <div className="flex items-start justify-between gap-3 border-b border-zinc-800 pb-3">
+          <div>
+            <span className="font-mono text-[11px] font-bold text-meter-400">SIGNAL FLOW</span>
+            <h2 className="font-display text-2xl font-bold leading-tight text-zinc-100">
+              Channel {channelId}: {channelName}
             </h2>
+            <p className="font-mono text-xs text-zinc-400 mt-1">
+              The path sound takes through this channel, left to right{channelSettings ? ', with its settings right now' : ''}.
+            </p>
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 flex items-center justify-center bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-lg text-sm font-mono font-bold transition-colors"
-            title="Close (ESC)"
+            className="shrink-0 w-8 h-8 flex items-center justify-center bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-lg text-sm font-mono font-bold transition-colors"
+            title="Close (Esc)"
+            aria-label="Close"
           >
             ✕
           </button>
         </div>
 
-        {/* Signal Flow Diagram */}
-        <div className="relative bg-zinc-950 p-6 rounded-lg border border-zinc-800 overflow-x-auto">
-          <div className="min-w-[900px] flex flex-col gap-8">
-            {/* Primary Channel Strip Audio Trunk */}
-            <div className="flex items-center justify-between relative py-4">
-              <div className="absolute top-1/2 left-0 right-0 h-1 bg-zinc-800 -translate-y-1/2 z-0" />
-              <div className="absolute top-1/2 left-0 right-0 h-0.5 bg-cyan-500/50 -translate-y-1/2 z-0 animate-pulse" />
-
-              {/* Node 1: Input */}
-              <div className="z-10 flex flex-col items-center bg-zinc-900 border border-zinc-700 rounded p-2.5 shadow-md w-24 text-center">
-                <span className="text-[10px] text-zinc-400 font-mono">INPUT</span>
-                <span className="text-xs font-bold text-zinc-100">XLR / Line</span>
-                <span className="text-[9px] font-mono font-bold text-zinc-500">
-                  Mic / Source
+        {/* The path: equal boxes that wrap on small screens instead of scrolling sideways */}
+        <ol className="flex flex-wrap items-center gap-y-3 font-mono">
+          {path.map((s, i) => (
+            <li key={s.label} className="flex items-center">
+              <div
+                className={`w-[6.75rem] h-[4.75rem] flex flex-col items-center justify-center gap-0.5 rounded-lg border px-1 text-center ${
+                  s.send ? `border-dashed ${s.border} bg-zinc-950` : `${s.border} bg-zinc-950/80`
+                } ${s.warn ? 'ring-2 ring-amber-400/70' : ''}`}
+              >
+                <span className={`text-[10px] font-bold tracking-wide ${s.text}`}>{s.label}</span>
+                <span className={`text-[13px] font-bold leading-tight ${s.warn ? 'text-amber-300' : 'text-zinc-100'}`}>{s.main}</span>
+                <span className="text-[10px] leading-tight text-zinc-400">{s.sub}</span>
+              </div>
+              {i < path.length - 1 && (
+                <span aria-hidden className="w-4 text-center text-zinc-500">
+                  {path[i + 1].send || s.send ? '⤳' : '→'}
                 </span>
-              </div>
+              )}
+            </li>
+          ))}
+        </ol>
 
-              {/* Node 2: Preamp */}
-              <div className="z-10 flex flex-col items-center bg-zinc-900 border border-red-500/40 rounded p-2.5 shadow-md w-28 text-center">
-                <span className="text-[10px] text-red-400 font-mono">PREAMP GAIN</span>
-                <span className="text-xs font-bold text-zinc-100">Trim / Gain</span>
-                <span className="text-[9px] text-zinc-400 font-mono">Analog Stage</span>
-              </div>
-
-              {/* Node 3: Filter */}
-              <div className="z-10 flex flex-col items-center bg-zinc-900 border border-zinc-700 rounded p-2.5 shadow-md w-24 text-center">
-                <span className="text-[10px] text-zinc-400 font-mono">HI-PASS</span>
-                <span className="text-xs font-bold text-zinc-400">
-                  100Hz HPF
-                </span>
-                <span className="text-[9px] text-zinc-400 font-mono">Rumble Filter</span>
-              </div>
-
-              {/* Node 3b: One-knob Compressor */}
-              <div className="z-10 flex flex-col items-center bg-zinc-900 border border-orange-500/50 rounded p-2.5 shadow-md w-24 text-center">
-                <span className="text-[10px] text-orange-400 font-mono">COMP</span>
-                <span className="text-xs font-bold text-zinc-100">1-Knob</span>
-                <span className="text-[9px] text-zinc-400 font-mono">Dynamics</span>
-              </div>
-
-              {/* Node 4: 3-Band EQ */}
-              <div className="z-10 flex flex-col items-center bg-zinc-900 border border-sky-500/50 rounded p-2.5 shadow-md w-32 text-center">
-                <span className="text-[10px] text-sky-400 font-mono">3-BAND EQ</span>
-                <span className="text-[10px] font-bold text-zinc-100">
-                  Hi / Mid / Low
-                </span>
-                <span className="text-[9px] text-amber-400 font-mono">
-                  Parametric Tone
-                </span>
-              </div>
-
-              {/* Pre-Fade Tap Point */}
-              <div className="z-20 relative flex flex-col items-center">
-                <div className="w-4 h-4 rounded-full bg-emerald-500 shadow-[0_0_10px_rgba(16,185,129,0.8)] border-2 border-zinc-900" />
-                <span className="text-[9px] font-mono text-emerald-400 font-bold mt-1">
-                  AUX TAP
-                </span>
-              </div>
-
-              {/* Node 5: Mute & Pan */}
-              <div className="z-10 flex flex-col items-center bg-zinc-900 border border-yellow-500/40 rounded p-2.5 shadow-md w-24 text-center">
-                <span className="text-[10px] text-yellow-400 font-mono">PAN / MUTE</span>
-                <span className="text-xs font-bold text-zinc-100">
-                  Stereo Image
-                </span>
-                <span className="text-[9px] text-zinc-400 font-mono">Routing</span>
-              </div>
-
-              {/* Node 6: Channel Fader */}
-              <div className="z-10 flex flex-col items-center bg-zinc-900 border-2 border-indigo-500 rounded p-2.5 shadow-md w-28 text-center">
-                <span className="text-[10px] text-indigo-400 font-mono">60mm FADER</span>
-                <span className="text-xs font-bold text-white">Channel Level</span>
-                <span className="text-[9px] text-zinc-400 font-mono">Attenuation</span>
-              </div>
-
-              {/* Post-Fade Tap Point */}
-              <div className="z-20 relative flex flex-col items-center">
-                <div className="w-4 h-4 rounded-full bg-purple-500 shadow-[0_0_10px_rgba(168,85,247,0.8)] border-2 border-zinc-900" />
-                <span className="text-[9px] font-mono text-purple-400 font-bold mt-1">
-                  FX TAP
-                </span>
-              </div>
-
-              {/* Node 7: Master Bus */}
-              <div className="z-10 flex flex-col items-center bg-red-950/40 border border-red-600 rounded p-2.5 shadow-md w-28 text-center">
-                <span className="text-[10px] text-red-400 font-mono">MAIN BUS</span>
-                <span className="text-xs font-bold text-white">FOH Stereo</span>
-                <span className="text-[9px] text-red-300 font-mono">Master Summing</span>
-              </div>
-            </div>
-
-            {/* Branching Aux & FX Routes */}
-            <div className="grid grid-cols-2 gap-4 border-t border-zinc-800/80 pt-4">
-              <div className="bg-emerald-950/20 border border-emerald-500/40 rounded-lg p-4 flex flex-col gap-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
-                    <span className="text-xs font-bold text-emerald-300 font-mono">
-                      AUX (MON) SEND (PRE-FADER)
-                    </span>
-                  </div>
-                </div>
-                <p className="text-xs text-zinc-300 leading-relaxed">
-                  Tapped before the channel fader for CH {channelId} ({channelName}). Stage wedge monitor volume is independent of house fader adjustments.
-                </p>
-              </div>
-
-              <div className="bg-purple-950/20 border border-purple-500/40 rounded-lg p-4 flex flex-col gap-2">
-                <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-2.5 h-2.5 rounded-full bg-purple-400" />
-                    <span className="text-xs font-bold text-purple-300 font-mono">
-                      FX SEND (POST-FADER)
-                    </span>
-                  </div>
-                </div>
-                <p className="text-xs text-zinc-300 leading-relaxed">
-                  Tapped after the channel fader for CH {channelId} ({channelName}). Proportional to channel level for lush spatial reverb/delay sends.
-                </p>
-              </div>
-            </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 font-mono text-xs leading-relaxed">
+          <div className="rounded-lg border border-dashed border-emerald-500/50 bg-emerald-950/15 p-3">
+            <span className="font-bold text-emerald-300">AUX SEND (MON): before the fader</span>
+            <p className="text-zinc-300 mt-1">
+              A copy for the stage monitors. Moving the channel fader doesn't change what the musician hears.
+            </p>
+          </div>
+          <div className="rounded-lg border border-dashed border-purple-500/50 bg-purple-950/15 p-3">
+            <span className="font-bold text-purple-300">FX SEND: after the fader</span>
+            <p className="text-zinc-300 mt-1">
+              A copy for the built-in effect. Pull the fader down and the reverb or delay goes down with it.
+            </p>
           </div>
         </div>
 
-        {/* Footer Note */}
-        <div className="flex items-center justify-between text-xs text-zinc-400 font-mono">
-          <span>Channel {channelId} ({channelName}) DSP Signal Topology</span>
-          <span className="text-cyan-400">Console Flow Architecture</span>
-        </div>
+        <p className="font-mono text-xs text-zinc-400">
+          <span className="font-bold text-zinc-300">No sound? </span>
+          Work down the path: cable, GAIN and +48V, MUTE and SOLO, channel fader, MAIN MIX fader.
+          {channelSettings && ' Anything that could be silencing this channel is outlined in amber.'}
+        </p>
       </div>
     </div>
   );

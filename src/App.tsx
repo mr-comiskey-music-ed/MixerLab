@@ -719,6 +719,7 @@ export default function App() {
               onPlay={handlePlay}
               onPause={handlePause}
               onGoToConsole={() => handleSelectTab('console')}
+              onGoToChallenges={visibleChallenges.length ? () => handleSelectTab('challenges') : undefined}
               completedLearnSteps={learnSteps}
               onStepComplete={(step) => setLearnSteps(prev => (prev.includes(step) ? prev : [...prev, step].sort((a, b) => a - b)))}
             />
@@ -882,6 +883,7 @@ export default function App() {
         onClose={() => setXrayState(prev => ({ ...prev, isOpen: false }))}
         channelId={xrayState.channelId}
         channelName={xrayState.channelName}
+        channelSettings={channels.find(c => c.id === xrayState.channelId)}
       />
     </div>
   );
