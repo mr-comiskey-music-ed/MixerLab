@@ -552,9 +552,12 @@ export default function App() {
         { id: 'turnin', short: 'Turn In', label: 'Turn it in (Grade Report)', done: false, here: activeTab === 'grades', go: () => handleSelectTab('grades') }
       ];
 
-  // An assignment link opens straight onto its first part (Learn first, when it's assigned)
+  // An assignment link opens straight onto its first part (Learn first, when it's assigned).
+  // Without an assignment, open on Learn. (Done here, after the audio engine starts, so Learn's
+  // test noise can load into Channel 1.)
   useEffect(() => {
     if (!isEverything(assignment) && assignmentSteps.length) assignmentSteps[0].go();
+    else handleSelectTab('learn');
   }, []);
 
   // Global Spacebar hotkey for Play / Pause

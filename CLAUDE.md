@@ -38,7 +38,8 @@ intention and explaining their choices.
 - Challenges sub-tabs: Scenarios, What Changed?, Match the Mix, My Mix
   (more may come).
 - Teachers build an assignment link in Grade Report (`?a=` letters,
-  `?t=` title, optional `?l=` levels like `f1.2.3~s1.2`); nothing is
+  `?t=` title, optional `?l=` levels like `f1.2.3~s1.2`; scenario
+  numbers there are internal ids, so build links with the builder); nothing is
   stored. Assignable items: Learn, each challenge type,
   and each EQ Wizard section, and within them individual levels
   (scenarios, Match references, EQ Wizard levels). Unassigned ones are
@@ -193,8 +194,16 @@ A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
   their own PLAY; Space still plays; song menu and scrubber stay). Tabs
   wrap to two rows on phones instead of scrolling; tabs and transport
   buttons get bigger on touch screens (`pointer-coarse:`).
-- Mix Console shows a dismissable "New here? Start with LEARN" banner
-  when there's no assignment and no Learn step is done.
+- Without an assignment link the app opens on Learn (switched right
+  after the audio engine starts). Mix Console still shows a dismissable
+  "New here? Start with LEARN" banner until a Learn step is done.
+- The audio engine keeps stems loaded over a song (Learn's test noise, a
+  student's LOAD STEM file) when that song finishes downloading; a new
+  song request clears them.
+- `?l=` scenario numbers are the scenarios' internal ids, not the #1-10
+  shown on screen. Kept that way on purpose: every posted link came from
+  the link builder, which writes internal ids, so changing it would
+  break those links. Build links with the builder, not by hand.
 - A new My Mix opened from Match the Mix or What Changed? starts on
   Card Game, not the other challenge's song.
 - Phone assignment bar reads "Step 1 of 3: Learn".
@@ -204,11 +213,6 @@ A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
 
 ## Wanted, not done yet
 - Merge the `touch-hold-to-grab` branch once tested on a touch device
-- Decide: `?l=` scenario ids are internal ids, not the on-screen #1-10
-  (e.g. `s1.2` gives #4 and #1). Left alone because changing it would
-  break links already posted; the link builder is unaffected.
-- Decide: first visit still opens on Mix Console with a "New here?"
-  banner pointing to Learn. Switch the default tab to Learn if preferred.
 - Console button touch sizes are untouched; revisit with the
   `touch-hold-to-grab` merge.
 

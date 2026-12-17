@@ -807,9 +807,13 @@ export class AudioEngine {
     return loadPromise;
   }
 
+  /** Stems loaded over the song (test noise, a student's own file) until the next song request. */
+  private customStems = new Map<number, AudioBuffer>();
+
   public async loadSong(songId: string): Promise<AudioBuffer[]> {
     if (!this.ctx) this.init();
     this.currentSongId = songId;
+    this.customStems.clear(); // a new song request drops any test signal (Learn reloads its own)
     const wasPlaying = this.isPlaying;
     if (wasPlaying) {
       this.stop();
@@ -847,7 +851,8 @@ export class AudioEngine {
       const buffers = await this.preloadSong(songId);
       if (this.currentSongId === songId) {
         this.onLoadProgress?.({ loading: false, progress: 1 });
-        this.stemBuffers = buffers;
+        // Keep any test signal loaded while the song was downloading (Learn's noise on Channel 1)
+        this.stemBuffers = this.customStems.size ? buffers.map((b, i) => this.customStems.get(i) ?? b) : buffers;
         this.loopDuration = buffers[0]?.duration || 8.0;
         if (this.onDurationChange) {
           this.onDurationChange(this.loopDuration);
@@ -871,6 +876,7 @@ export class AudioEngine {
     // Copy first so the cached song buffers stay untouched (Learn loads test noise here)
     this.stemBuffers = [...this.stemBuffers];
     this.stemBuffers[channelIndex] = audioBuffer;
+    this.customStems.set(channelIndex, audioBuffer);
     if (audioBuffer.duration > this.loopDuration) {
       this.loopDuration = audioBuffer.duration;
     }
