@@ -4,7 +4,7 @@ import { ChannelSettings, MasterSettings, MyMix, StudentSubmission, EqWizardScor
 import { BUILTIN_SONGS } from '../audio/songs';
 import { summarizeMixChanges } from '../utils/mixChanges';
 import { workSummary } from '../utils/workSummary';
-import { encodeSubmission, decodeSubmission, extractCodes, findBrokenCodes } from '../utils/submissionCodec';
+import { encodeSubmission, decodeSubmission, extractCodes, findBrokenCodes, countCodes } from '../utils/submissionCodec';
 import { announce } from '../utils/announce';
 import {
   Assignment, AssignmentItem, ASSIGNMENT_ITEMS, EVERYTHING, GradePart, LevelMap, LevelResult, assignmentName, buildAssignmentLink,
@@ -25,15 +25,76 @@ interface GradeReportProps {
   assignment: Assignment;
   onListenToMix: (mix: MyMix) => void;
   assignmentSteps?: AssignmentStep[]; // assignment links only: the checklist, so the report can say what's left
+  /** Teacher Tools: bring a student's last code onto this computer. Returns a sentence saying what came in. */
+  onBringInCode: (sub: StudentSubmission) => string;
+  /** Name in the code that was brought in (flags the next code if the student types a different name). */
+  broughtInName: string | null;
 }
 
 interface VerifiedRow {
   submission: StudentSubmission | null; // null = unreadable code
   isValid: boolean;
   rawCode: string;
+  /** Worth a look (teacher only): pasted twice, brought in from another name, copied work... */
+  flags?: string[];
 }
 
 const countWords = (t: string) => (t.trim() ? t.trim().split(/\s+/).length : 0);
+
+/**
+ * Things worth a second look in a class's codes (teacher only, never a grade): the same code pasted more than
+ * once, a code brought in from another student's code, one name on several codes, and the same My Mix
+ * (settings or explanation) under two names. Edited codes and EQ Wizard timing keep their own marks.
+ */
+function addFlags(rows: VerifiedRow[], pasted: Map<string, number>): VerifiedRow[] {
+  const named = rows.filter((r) => r.submission);
+  const nameKey = (r: VerifiedRow) => r.submission!.student.name.trim().toLowerCase();
+  const byName = new Map<string, number>();
+  named.forEach((r) => byName.set(nameKey(r), (byName.get(nameKey(r)) || 0) + 1));
+  const sameAs = (pick: (r: VerifiedRow) => string | null) => {
+    const groups = new Map<string, VerifiedRow[]>();
+    for (const r of named) {
+      const k = pick(r);
+      if (k) groups.set(k, [...(groups.get(k) || []), r]);
+    }
+    return (r: VerifiedRow) => {
+      const k = pick(r);
+      const others = k ? (groups.get(k) || []).filter((o) => nameKey(o) !== nameKey(r)) : [];
+      return [...new Set(others.map((o) => o.submission!.student.name || 'Student'))];
+    };
+  };
+  const explanationOf = (r: VerifiedRow) => {
+    const e = r.submission!.myMix?.explanation.trim().toLowerCase().replace(/\s+/g, ' ') ?? '';
+    return countWords(e) >= 8 ? e : null;
+  };
+  const mixOf = (r: VerifiedRow) => {
+    const m = r.submission!.myMix;
+    if (!m || summarizeMixChanges(m).count < 3) return null; // a near-fresh console can match by chance
+    return JSON.stringify([m.songId, m.channels, m.master]);
+  };
+  const sameWords = sameAs(explanationOf);
+  const sameMix = sameAs(mixOf);
+  return rows.map((r) => {
+    if (!r.submission) return r;
+    const flags: string[] = [];
+    const times = pasted.get(r.rawCode) || 1;
+    if (times > 1) flags.push(`This exact code was pasted ${times} times: two students may have turned in the same code`);
+    if (r.submission.restoredFrom) flags.push(`Brought in from ${r.submission.restoredFrom}'s code`);
+    if (nameKey(r) && (byName.get(nameKey(r)) || 0) > 1) flags.push('More than one code with this name');
+    const words = sameWords(r);
+    if (words.length) flags.push(`Same My Mix explanation, word for word, as ${words.join(', ')}`);
+    const mix = sameMix(r);
+    if (mix.length) flags.push(`Same My Mix settings as ${mix.join(', ')}`);
+    return { ...r, flags };
+  });
+}
+
+const FlagMark: React.FC<{ flags?: string[] }> = ({ flags }) =>
+  flags && flags.length ? (
+    <span className="ml-1 text-orange-300 font-mono text-[11px]" title={`Worth a look:\n${flags.join('\n')}`}>
+      ⚑{flags.length > 1 ? flags.length : ''}
+    </span>
+  ) : null;
 
 /** The assignment a submission was graded against (older codes: everything). */
 const assignmentOf = (sub: StudentSubmission): Assignment => {
@@ -139,7 +200,9 @@ export const GradeReport: React.FC<GradeReportProps> = ({
   eqMeta,
   assignment,
   assignmentSteps,
-  onListenToMix
+  onListenToMix,
+  onBringInCode,
+  broughtInName
 }) => {
   const learnCompleted = learnSteps.length >= LEARN_STEPS;
   const [studentName, setStudentName] = useState<string>('');
@@ -207,6 +270,8 @@ export const GradeReport: React.FC<GradeReportProps> = ({
       eqMeta
     },
     myMix: (assigned('mymix') && myMix) || undefined,
+    restoredFrom:
+      broughtInName && broughtInName.trim().toLowerCase() !== studentName.trim().toLowerCase() ? broughtInName.trim() : undefined,
     assignment: {
       letters: itemsToLetters(assignment.items),
       title: assignment.title,
@@ -216,13 +281,13 @@ export const GradeReport: React.FC<GradeReportProps> = ({
 
   const handleGenerateCode = async () => {
     if (!studentName.trim()) {
-      setCodeError('Enter your name first.');
+      setCodeError('Type your name first.');
       return;
     }
     setCodeError('');
     setGeneratedCode(await encodeSubmission(buildMySubmission()));
     setCodeKey(workKey);
-    announce('Your submission code is ready. Use Copy Code, then paste it into Google Classroom.');
+    announce('Your code is ready. Use Copy Code, then paste it into Google Classroom.');
     setCopied(false);
   };
 
@@ -250,8 +315,30 @@ export const GradeReport: React.FC<GradeReportProps> = ({
           : { submission: null, isValid: false, rawCode: line };
       })
     );
-    setRows(results);
+    setRows(addFlags(results, countCodes(batchInput)));
     setIsVerifying(false);
+  };
+
+  // ---------- Teacher: bring in a student's code ----------
+  const [bringText, setBringText] = useState('');
+  const [bringMsg, setBringMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [bringConfirm, setBringConfirm] = useState(false);
+  const handleBringIn = async () => {
+    const code = extractCodes(bringText)[0];
+    const decoded = code ? await decodeSubmission(code) : null;
+    if (!decoded || !decoded.isValid || decoded.submission.legacy) {
+      setBringMsg({ ok: false, text: decoded?.submission.legacy ? 'That is an older kind of code that can\'t be brought in.' : "That code can't be read, or it was changed. Ask the student to copy their last code again." });
+      setBringConfirm(false);
+      return;
+    }
+    if (!bringConfirm) {
+      setBringConfirm(true);
+      setBringMsg({ ok: true, text: `This is ${decoded.submission.student.name || 'a student'}'s code. Their work is added to what is on this computer (the best score of each level is kept). Press again to go ahead.` });
+      return;
+    }
+    setBringMsg({ ok: true, text: onBringInCode(decoded.submission) });
+    setBringText('');
+    setBringConfirm(false);
   };
 
   const sortValue = (r: VerifiedRow): string | number => {
@@ -306,7 +393,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
       ...levelCols.map((c) => c.header),
       'What Changed best (of 8)', 'My Mix Song', 'My Mix Explanation', 'Worth a look', 'Checksum', 'Submitted'
     ];
-    const lines = readableRows.map(({ submission: s, isValid }) => {
+    const lines = readableRows.map(({ submission: s, isValid, flags }) => {
       const sc = s!.scores;
       const g = computeGrade(sc, s!.myMix, assignmentOf(s!));
       const part = (id: AssignmentItem) => g.parts.find((p) => p.id === id);
@@ -331,6 +418,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
         csvCell(
           g.parts
             .flatMap((p) => p.levels.filter((l) => l.flag).map((l) => `${p.label} ${l.label.split(' ')[0]}: ${l.flag}`))
+            .concat(flags ?? [])
             .join('; ')
         ),
         isValid ? 'VERIFIED' : 'EDITED / DAMAGED',
@@ -404,7 +492,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
           className="flex items-center justify-between gap-3 rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-3 text-left font-mono text-xs text-zinc-400 hover:border-zinc-600 transition-colors"
         >
           <span>
-            <strong className="text-zinc-200">My grade report</strong> is folded away while Teacher Tools are open.
+            <strong className="text-zinc-200">Turn In</strong> is folded away while Teacher Tools are open.
           </span>
           <span className="shrink-0 font-bold text-zinc-200">Show ▾</span>
         </button>
@@ -415,7 +503,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
             <span className="text-xs font-mono font-bold text-meter-400 uppercase">
               {isEverything(assignment) && !assignment.title ? 'STUDENT SUBMISSION' : `ASSIGNMENT: ${assignmentName(assignment)}`}
             </span>
-            <h2 className="text-2xl font-bold text-zinc-100 mt-0.5">MY GRADE REPORT</h2>
+            <h2 className="text-2xl font-bold text-zinc-100 mt-0.5">TURN IN YOUR WORK</h2>
           </div>
           {(() => {
             // Until the work is finished, show the score so far in a neutral colour, not a red "failing" one.
@@ -453,7 +541,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
             <label className="text-xs font-mono text-zinc-400 font-semibold uppercase">Your Name</label>
             <input
               type="text"
-              placeholder="e.g. Alex R."
+              placeholder="First name and last initial"
               value={studentName}
               onChange={(e) => setStudentName(e.target.value)}
               className="bg-zinc-950 border border-zinc-800 rounded-lg px-3 py-2 text-sm text-zinc-100 focus:border-zinc-400 font-mono select-text"
@@ -466,7 +554,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
             onClick={handleGenerateCode}
             className="px-6 py-2.5 bg-green-500 hover:bg-green-400 text-zinc-950 font-mono font-bold text-xs rounded-lg shadow-lg border border-green-300/50 transition-all"
           >
-            GENERATE SUBMISSION CODE
+            GET MY CODE
           </button>
           <button
             onClick={() => setPreviewSubmission(buildMySubmission())}
@@ -481,12 +569,12 @@ export const GradeReport: React.FC<GradeReportProps> = ({
           <div className={`flex flex-col gap-2 bg-zinc-950 p-4 rounded-lg border ${codeIsStale ? 'border-amber-500/60' : 'border-emerald-500/50'}`}>
             {codeIsStale && (
               <p className="font-mono text-[12px] font-bold text-amber-300">
-                Out of date: your work or name changed after you made this code. Generate a new one before you turn it in.
+                Out of date: your work or name changed after you made this code. Get a new one before you turn it in.
               </p>
             )}
             <div className={`flex items-center justify-between gap-2 ${codeIsStale ? 'opacity-50' : ''}`}>
               <span className={`text-xs font-mono font-bold ${codeIsStale ? 'text-zinc-400' : 'text-emerald-400'}`}>
-                {codeIsStale ? 'OLD CODE' : '✓ YOUR SUBMISSION CODE'} ({generatedCode.length} characters)
+                {codeIsStale ? 'OLD CODE' : '✓ YOUR CODE'} ({generatedCode.length} characters)
               </span>
               <button
                 onClick={handleCopy}
@@ -502,7 +590,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
               className={`w-full bg-zinc-900 border border-zinc-800 rounded p-2 text-[10px] font-mono text-zinc-400 break-all select-all resize-none ${codeIsStale ? 'opacity-50' : ''}`}
             />
             <span className="text-[10px] font-mono text-zinc-500">
-              Paste this whole code into your Google Classroom assignment. If you keep working, generate a new code
+              Paste this whole code into your Google Classroom assignment. If you keep working, get a new code
               before you turn it in.
             </span>
           </div>
@@ -674,7 +762,13 @@ export const GradeReport: React.FC<GradeReportProps> = ({
             {isVerifying ? 'CHECKING…' : 'CHECK ALL CODES'}
           </button>
           {batchNote && <p className="text-[11px] font-mono text-zinc-500">{batchNote}</p>}
+          {rows.some((r) => r.flags?.length) && (
+            <p className="text-[11px] font-mono text-orange-300">
+              ⚑ marks a code worth a second look (hover it, or open the full report). It's a hint, not proof.
+            </p>
+          )}
         </div>
+
 
         {readableRows.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
@@ -766,6 +860,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
                         <button onClick={() => setReportIndex(readableIdx)} className="hover:text-meter-300 hover:underline text-left">
                           {s.student.name}
                         </button>
+                        <FlagMark flags={r.flags} />
                       </td>
                       <td className="p-3 text-zinc-400 whitespace-nowrap">
                         {assignmentName(a)}
@@ -907,6 +1002,33 @@ export const GradeReport: React.FC<GradeReportProps> = ({
             )}
           </div>
         )}
+        <details className="flex flex-col gap-2 rounded-lg border border-zinc-800 bg-zinc-950 p-3" open={!!bringMsg}>
+          <summary className="cursor-pointer text-xs font-mono font-bold text-meter-300 uppercase">Bring in a student's code</summary>
+          <p className="mt-2 text-[11px] font-mono text-zinc-400">
+            For a student on a different computer, or whose browser lost their work: paste the last code they made. Their
+            finished work comes onto this computer and they keep going. If the name in that code isn't the name they type
+            later, their new code is flagged for you.
+          </p>
+          <textarea
+            value={bringText}
+            onChange={(e) => {
+              setBringText(e.target.value);
+              setBringMsg(null);
+              setBringConfirm(false);
+            }}
+            rows={2}
+            placeholder="Paste the student's last code (starts with ML3)"
+            className="mt-2 w-full bg-zinc-900 border border-zinc-800 rounded-lg p-2 text-xs font-mono text-zinc-200 focus:border-zinc-400 select-text"
+          />
+          <button
+            onClick={handleBringIn}
+            disabled={!bringText.trim()}
+            className="mt-2 self-start px-4 py-1.5 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 text-zinc-100 font-mono font-bold text-xs rounded-lg border border-zinc-600"
+          >
+            {bringConfirm ? 'YES, BRING IT IN' : 'BRING IN'}
+          </button>
+          {bringMsg && <p className={`mt-2 text-[11px] font-mono ${bringMsg.ok ? 'text-emerald-300' : 'text-amber-300'}`}>{bringMsg.text}</p>}
+        </details>
       </div>
       )}
 
@@ -945,6 +1067,13 @@ export const GradeReport: React.FC<GradeReportProps> = ({
                     <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-zinc-800 text-zinc-400 border border-zinc-700">OLDER CODE FORMAT</span>
                   )}
                 </div>
+                {!previewSubmission && reportRow?.flags && reportRow.flags.length > 0 && (
+                  <ul className="mt-2 flex flex-col gap-0.5 text-[11px] font-mono text-orange-300">
+                    {reportRow.flags.map((f) => (
+                      <li key={f}>⚑ {f}</li>
+                    ))}
+                  </ul>
+                )}
                 <h3 className="text-2xl sm:text-3xl font-bold text-zinc-100 mt-1">{report.student.name || 'Student'}</h3>
                 <span className="text-xs font-mono text-zinc-400">
                   Submitted {new Date(report.timestamp).toLocaleString()}
@@ -1263,6 +1392,7 @@ const ClassGrid: React.FC<{
                     {s.student.name || 'Student'}
                   </button>
                   {!r.isValid && <span className="ml-1 text-rose-400" title="Edited or damaged code">⚠</span>}
+                  <FlagMark flags={r.flags} />
                 </td>
                 <td className={`p-2 font-bold ${totalGradeColor(g.total)}`}>{g.total}%</td>
                 {cols.map((c, i) => {

@@ -125,6 +125,7 @@ export function packSubmission(sub: StudentSubmission): Record<string, unknown> 
     if (sub.assignment.title) out.T = sub.assignment.title;
     if (sub.assignment.levels) out.L = sub.assignment.levels;
   }
+  if (sub.restoredFrom) out.o = sub.restoredFrom;
   if (sub.myMix) {
     const mm: Record<string, unknown> = { s: sub.myMix.songId };
     const ch = packChannels(sub.myMix.channels, sub.myMix.songId);
@@ -204,6 +205,7 @@ export function unpackSubmission(packed: Record<string, any>): StudentSubmission
       eqMeta: unpackEqMeta(packed.q)
     },
     myMix: packed.x ? unpackMyMix(packed.x) : undefined,
+    restoredFrom: typeof packed.o === 'string' && packed.o ? packed.o : undefined,
     assignment:
       typeof packed.a === 'string'
         ? { letters: packed.a, title: typeof packed.T === 'string' ? packed.T : '', levels: typeof packed.L === 'string' ? packed.L : undefined }
@@ -310,6 +312,14 @@ export function findBrokenCodes(text: string): string[] {
     out.push(token.slice(at));
   }
   return [...new Set(out)];
+}
+
+/** How many times each code appears in pasted text (two students turning in one code looks like this). */
+export function countCodes(text: string): Map<string, number> {
+  const clean = text.replace(/[\u200B-\u200D\u2060\uFEFF]/g, '');
+  const counts = new Map<string, number>();
+  for (const c of clean.match(/ML3[dj]\.[A-Za-z0-9_-]+\.[0-9a-f]{8}/g) || []) counts.set(c, (counts.get(c) || 0) + 1);
+  return counts;
 }
 
 export function extractCodes(text: string): string[] {

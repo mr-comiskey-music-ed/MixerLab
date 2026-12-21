@@ -146,7 +146,7 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
             { id: 'console', label: 'MIX CONSOLE' },
             { id: 'challenges', label: 'CHALLENGES' },
             { id: 'eqwizard', label: 'EQ WIZARD' },
-            { id: 'grades', label: 'GRADE REPORT' }
+            { id: 'grades', label: 'TURN IN' }
           ]
             .filter((tab) => (showChallenges || tab.id !== 'challenges') && (showEqWizard || tab.id !== 'eqwizard'))
             .map((tab) => {

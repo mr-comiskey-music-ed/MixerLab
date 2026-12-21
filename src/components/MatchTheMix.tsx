@@ -324,7 +324,7 @@ export const MatchTheMix: React.FC<MatchTheMixProps> = ({
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-[11px] text-zinc-500 font-mono flex-1 min-w-[200px]">
-                Your best score for each reference is what goes on your grade report: 50% for trying it, plus up to
+                Your best score for each reference is what counts toward your grade: 50% for trying it, plus up to
                 50% more for how close you get. Keep adjusting and check again, or start over from a fresh console.
               </p>
               <button

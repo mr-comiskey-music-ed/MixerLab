@@ -113,7 +113,7 @@ export const LevelResults: React.FC<{
       </span>
       <div className="text-5xl font-mono font-extrabold text-zinc-100 mt-2">{score}%</div>
       <span className="block text-xs font-mono text-zinc-300 mt-1">50% for finishing + {Math.round(accuracy / 2)}% for accuracy ({accuracy}% right)</span>
-      <span className="text-xs font-mono text-zinc-500">Best on this level: {Math.max(best, score)}% (goes on your grade report)</span>
+      <span className="text-xs font-mono text-zinc-500">Best on this level: {Math.max(best, score)}% (counts toward your grade)</span>
     </div>
     {extra}
     <div className="w-full flex flex-col gap-1 text-left">

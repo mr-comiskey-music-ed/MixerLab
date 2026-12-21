@@ -114,6 +114,17 @@ Three sections, each 6 levels x 8 questions:
   changes should be obvious even on poor listening devices.
 
 ## Grading
+- The last tab is **TURN IN** (was GRADE REPORT; same pattern across all the labs, Dec 2026): "TURN IN YOUR
+  WORK", Your Name (placeholder "First name and last initial"), GET MY CODE. The assignment checklist's last
+  chip was already "Turn In". Learn's last button says "NEXT: <next assigned part>" under an assignment link.
+- Teacher Tools also has **Bring in a student's code** (at the end of the desk; Miles' call: restoring from a
+  code is teacher-only, never on the student page). It adds the code's work to this computer, keeping the best
+  score per level, and asks once before it does. If the student then types a different name, their next code
+  carries `o` = the brought-in name (new optional key) and is flagged.
+- Batch flags (⚑, teacher only, also in the CSV's "Worth a look"): the same exact code pasted more than once,
+  brought in from another name's code, more than one code with one name, the same My Mix explanation word for
+  word or the same My Mix settings (3+ changes) under two names. Edited/damaged codes and EQ Wizard timing keep
+  their own marks.
 - Grade Report has no "Anti-Tamper" wording and no Class Period/Student
   ID input.
 - Total grade colors: 0-59% red, 60-84% yellow, 85-100% green.

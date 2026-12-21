@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from 'react';
-import { ChannelSettings, MasterSettings, MyMix, ScenarioItem, TabId, ChallengeTabId, isChallengeTab, CHALLENGE_TABS, tabAccent, EqSectionId, EqWizardScores, emptyEqScores, EqWizardMeta, emptyEqMeta, LEARN_STEPS } from './types/audio';
+import { StudentSubmission, ChannelSettings, MasterSettings, MyMix, ScenarioItem, TabId, ChallengeTabId, isChallengeTab, CHALLENGE_TABS, tabAccent, EqSectionId, EqWizardScores, emptyEqScores, EqWizardMeta, emptyEqMeta, LEARN_STEPS } from './types/audio';
 import { AssignmentBar, AssignmentStep } from './components/AssignmentBar';
 import { GeqFoldout } from './components/GeqFoldout';
 import { readAssignmentFromUrl, isEverything, assignedLevels, ASSIGNMENT_ITEMS } from './utils/assignment';
@@ -455,6 +455,49 @@ export default function App() {
     setActiveTab('console');
   };
 
+  // ---------- Teacher Tools: bring in a student's code (another computer, or a cleared browser) ----------
+  // Adds the code's work to what's here, keeping the best score of each level. Teacher-only on purpose: a
+  // student-facing restore box would make copying a classmate's work easy.
+  const [broughtInName, setBroughtInName] = useState<string | null>(null);
+  const handleBringInCode = (sub: StudentSubmission): string => {
+    const sc = sub.scores;
+    const maxMerge = <K extends string | number>(a: Record<K, number>, b: Record<K, number>) => {
+      const out = { ...a } as Record<K, number>;
+      for (const [k, v] of Object.entries(b) as [K, number][]) out[k] = Math.max(Number(out[k]) || 0, Number(v) || 0);
+      return out;
+    };
+    setScenariosCompleted((prev) => maxMerge(prev, sc.scenarios));
+    if (sc.whatChanged > 0) {
+      setWhatChangedBest((prev) => Math.max(prev, sc.whatChanged));
+      setWhatChangedFinished(true);
+    }
+    setMatchScores((prev) => maxMerge(prev, sc.matchScores));
+    if (sc.learnSteps?.length) setLearnSteps((prev) => [...new Set([...prev, ...sc.learnSteps!])].sort((a, b) => a - b));
+    if (sc.eqWizard) {
+      const eq = sc.eqWizard;
+      setEqScores((prev) => {
+        const out = { ...prev };
+        for (const sec of Object.keys(out) as EqSectionId[]) out[sec] = out[sec].map((v, i) => Math.max(v, eq[sec]?.[i] ?? -1));
+        return out;
+      });
+      const meta = sc.eqMeta;
+      if (meta)
+        setEqMeta((prev) => {
+          const out = { ...prev };
+          for (const sec of Object.keys(out) as EqSectionId[])
+            out[sec] = {
+              tries: out[sec].tries.map((t, i) => Math.max(t, meta[sec]?.tries[i] ?? 0)),
+              secs: out[sec].secs.map((t, i) => (t >= 0 ? t : meta[sec]?.secs[i] ?? -1)),
+            };
+          return out;
+        });
+    }
+    if (sub.myMix) setMyMix((prev) => prev ?? sub.myMix!);
+    setBroughtInName(sub.student.name || null);
+    const levels = Object.keys(sc.scenarios).length + Object.keys(sc.matchScores).length;
+    return `Done. ${sub.student.name || 'The student'}'s work is on this computer now (${levels} scenario and match score${levels === 1 ? '' : 's'}${sc.learnSteps?.length ? `, Learn ${sc.learnSteps.length}/${LEARN_STEPS}` : ''}${sub.myMix ? ', and their My Mix' : ''}). They keep going from here.`;
+  };
+
   // ---------- Restore / start fresh ----------
   const handleRestore = () => {
     if (!restoreOffer) return;
@@ -564,8 +607,10 @@ export default function App() {
                   : { done: myMixWords >= MY_MIX_MIN_WORDS };
           return { ...base, ...status, here: activeTab === tab, go: () => handleSelectTab(tab) };
         }),
-        { id: 'turnin', short: 'Turn In', label: 'Turn it in (Grade Report)', done: false, here: activeTab === 'grades', go: () => handleSelectTab('grades') }
+        { id: 'turnin', short: 'Turn In', label: 'Turn it in', done: false, here: activeTab === 'grades', go: () => handleSelectTab('grades') }
       ];
+  // Learn's last button: the next unfinished assigned part (or Turn In), when there is an assignment.
+  const nextAfterLearn = assignmentSteps.find(st => st.id !== 'learn' && !st.done) ?? null;
 
   // An assignment link opens straight onto its first part (Learn first, when it's assigned).
   // Without an assignment, open on Learn. (Done here, after the audio engine starts, so Learn's
@@ -734,7 +779,11 @@ export default function App() {
               onPlay={handlePlay}
               onPause={handlePause}
               onGoToConsole={() => handleSelectTab('console')}
-              onGoToChallenges={visibleChallenges.length ? () => handleSelectTab('challenges') : undefined}
+              onGoToChallenges={
+                // With an assignment link, Learn's last button goes to the next assigned part, not a default tab.
+                nextAfterLearn ? nextAfterLearn.go : visibleChallenges.length ? () => handleSelectTab('challenges') : undefined
+              }
+              nextLabel={nextAfterLearn ? nextAfterLearn.short : undefined}
               completedLearnSteps={learnSteps}
               onStepComplete={(step) => setLearnSteps(prev => (prev.includes(step) ? prev : [...prev, step].sort((a, b) => a - b)))}
             />
@@ -888,6 +937,8 @@ export default function App() {
             assignment={assignment}
             assignmentSteps={assignmentSteps}
             onListenToMix={handleListenToStudentMix}
+            onBringInCode={handleBringInCode}
+            broughtInName={broughtInName}
           />
           </Suspense>
         )}

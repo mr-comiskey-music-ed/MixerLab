@@ -118,6 +118,8 @@ export interface StudentSubmission {
   // which challenges (and, optionally, which levels of them) this code was graded against
   assignment?: { letters: string; title: string; levels?: string };
   legacy?: boolean; // decoded from an older (pre-compression) code
+  /** Name in the code a teacher brought in with Teacher Tools, when it differs from this student's name (key `o`). */
+  restoredFrom?: string;
 }
 
 /** EQ Wizard: best % on each of the 6 levels per section (-1 = not tried yet). */

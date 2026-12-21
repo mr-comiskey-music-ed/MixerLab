@@ -9,7 +9,7 @@ export const SaveIndicator: React.FC<{ status: SaveStatus; savedAt: number | nul
     return (
       <span
         className="text-[11px] font-mono font-bold text-meter-400 px-1"
-        title="This browser is blocking saving. Your work will be lost if you close this tab. Copy your code from the Grade Report to keep it."
+        title="This browser is blocking saving. Your work will be lost if you close this tab. Copy your code from Turn In to keep it."
       >
         ⚠ NOT SAVING
       </span>

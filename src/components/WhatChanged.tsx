@@ -328,7 +328,7 @@ export const WhatChanged: React.FC<WhatChangedProps> = ({
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-zinc-800">
             <span className="text-xs font-mono text-zinc-400">
-              Best score so far: <strong className="text-emerald-400">{Math.max(bestScore, correctCount)} / {WHAT_CHANGED_QUESTIONS}</strong> (this goes on your grade report)
+              Best score so far: <strong className="text-emerald-400">{Math.max(bestScore, correctCount)} / {WHAT_CHANGED_QUESTIONS}</strong> (this counts toward your grade)
             </span>
             <button
               onClick={startNewSet}

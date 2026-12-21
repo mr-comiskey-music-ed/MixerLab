@@ -32,6 +32,8 @@ interface LearnMixerProps {
   onGoToConsole?: () => void;
   /** Shown as a second way out at the end of Learn (left out when no challenge is assigned). */
   onGoToChallenges?: () => void;
+  /** With an assignment link: the next assigned part, shown as "NEXT: …" in place of GO TO CHALLENGES. */
+  nextLabel?: string;
   /** Steps finished so far (1-based). Kept by the app so progress survives leaving the tab and reaches the grade report. */
   completedLearnSteps?: number[];
   onStepComplete?: (step: number) => void;
@@ -93,6 +95,7 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
   onPause,
   onGoToConsole,
   onGoToChallenges,
+  nextLabel,
   completedLearnSteps = [],
   onStepComplete
 }) => {
@@ -953,7 +956,7 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
               data-accent="yellow"
               className="px-4 py-1.5 rounded font-mono text-xs font-bold bg-meter-500 hover:bg-meter-400 text-zinc-950 transition-colors"
             >
-              GO TO CHALLENGES →
+              {nextLabel ? `NEXT: ${nextLabel.toUpperCase()} →` : 'GO TO CHALLENGES →'}
             </button>
           )}
           <button

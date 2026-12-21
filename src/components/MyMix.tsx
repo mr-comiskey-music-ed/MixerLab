@@ -84,7 +84,7 @@ export const MyMix: React.FC<MyMixProps> = ({
           </span>
           <span className="text-zinc-400 text-xs font-mono">
             Now mixing: <strong className="text-orange-300">{song?.title || 'Custom stems'}</strong> · Your mix saves
-            automatically and goes into your submission code on the Grade Report tab.
+            automatically and goes into your code on the Turn In tab.
           </span>
         </div>
 
