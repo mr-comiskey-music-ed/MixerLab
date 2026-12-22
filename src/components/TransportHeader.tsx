@@ -138,7 +138,8 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
       </div>
 
       {/* Middle Row: Transport Bar & Navigation Tabs */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5 pt-2 border-t border-zinc-850">
+      {/* Fixed height on md+ so the bar doesn't jump when a tab hides the transport or its play/stop buttons. */}
+      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5 pt-2 border-t border-zinc-850 md:min-h-[55px] pointer-coarse:md:min-h-[67px]">
         {/* Navigation Tabs (horizontally scrollable on mobile) */}
         <nav className="flex flex-wrap md:flex-nowrap items-center gap-1 md:overflow-x-auto pb-1 md:pb-0 scrollbar-none shrink-0">
           {[
@@ -173,7 +174,7 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
         {/* Synchronized Transport Controls (wrapping on mobile).
             Hidden in EQ Wizard (its own clips) and Grade Report (nothing to play). */}
         {activeTab !== 'eqwizard' && activeTab !== 'grades' && (
-        <div className="flex flex-wrap items-center gap-2 bg-zinc-900/90 px-2.5 py-1.5 rounded-lg border border-zinc-800">
+        <div className="flex flex-wrap items-center gap-2 bg-zinc-900/90 px-2.5 py-1.5 rounded-lg border border-zinc-800 md:min-h-[46px] pointer-coarse:md:min-h-[58px]">
           {/* Song Selector */}
           <select
             value={currentSongId}

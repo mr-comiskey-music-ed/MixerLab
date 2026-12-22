@@ -204,7 +204,8 @@ A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
 - Header (done): LOAD MULTITRACK only on Mix Console; tagline hidden
   below md; transport hidden on Grade Report and EQ Wizard; header
   play/stop hidden on Learn, What Changed? and Match the Mix (they have
-  their own PLAY; Space still plays; song menu and scrubber stay). Tabs
+  their own PLAY; Space still plays; song menu and scrubber stay). The tab/transport row keeps one
+  height on md+ (min-height), so switching tabs doesn't make the header jump. Tabs
   wrap to two rows on phones instead of scrolling; tabs and transport
   buttons get bigger on touch screens (`pointer-coarse:`).
 - Without an assignment link the app opens on Learn (switched right
