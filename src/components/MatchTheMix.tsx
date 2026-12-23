@@ -1,203 +1,121 @@
 import React, { useState } from 'react';
-import { ChannelSettings, MasterSettings } from '../types/audio';
+import { ChannelSettings } from '../types/audio';
 import { BUILTIN_SONGS } from '../audio/songs';
-import { makeDefaultChannels, makeDefaultMaster } from '../utils/mixDefaults';
 import { announce } from '../utils/announce';
-
-export interface ReferenceTarget {
-  channelId: number;
-  targetFader: number; // dB
-  targetPan: number;   // -1 to 1
-  targetLow: number;   // dB
-  targetHigh: number;  // dB
-}
-
-export interface ReferenceProfile {
-  id: string;
-  name: string;
-  songId: string;
-  description: string;
-  targets: ReferenceTarget[];
-}
-
-// Channel order follows each song's stems (see songs.ts).
-export const REFERENCE_PROFILES: ReferenceProfile[] = [
-  {
-    id: "ref_free",
-    name: "Free: Hip Hop Mix",
-    songId: "song6",
-    description: "The lead vocal and 808 sit up front, and the vocal doubles and ad-libs sit off to one side. Listen for how loud each part is, where it sits left to right, and how bright or heavy it sounds.",
-    targets: [
-      { channelId: 1, targetFader: 0, targetPan: 0, targetLow: 2, targetHigh: 3 },      // Drums
-      { channelId: 2, targetFader: -2, targetPan: 0, targetLow: 4, targetHigh: -4 },    // 808
-      { channelId: 3, targetFader: -6, targetPan: 0, targetLow: -4, targetHigh: 0 },    // Other
-      { channelId: 4, targetFader: -8, targetPan: 0, targetLow: -6, targetHigh: 2 },    // Hums
-      { channelId: 5, targetFader: -7, targetPan: -0.8, targetLow: -5, targetHigh: 3 }, // Vox Dbl/AdLib
-      { channelId: 6, targetFader: 3, targetPan: 0, targetLow: -4, targetHigh: 4 }      // Lead Vocal
-    ]
-  },
-  {
-    id: "ref_rock",
-    name: "Give My Heart: Rock Mix",
-    songId: "song2",
-    description: "An aggressive rock mix. Listen for which guitars are wide and which are centered, how much snap the drums have, and how far forward the vocal sits.",
-    targets: [
-      { channelId: 1, targetFader: 0, targetPan: 0, targetLow: 3, targetHigh: 4 },      // Drums
-      { channelId: 2, targetFader: -3, targetPan: 0, targetLow: 5, targetHigh: -3 },    // Bass
-      { channelId: 3, targetFader: -4, targetPan: -0.8, targetLow: -4, targetHigh: 2 }, // Dist E Guit
-      { channelId: 4, targetFader: -6, targetPan: 0.8, targetLow: -5, targetHigh: 3 },  // Clean E Guit
-      { channelId: 5, targetFader: -10, targetPan: 0.4, targetLow: -6, targetHigh: 4 }, // A Guit
-      { channelId: 6, targetFader: 3, targetPan: 0, targetLow: -4, targetHigh: 5 }      // Vocals
-    ]
-  },
-  {
-    id: "ref_summertime",
-    name: "Summertime: Afrobeat Groove",
-    songId: "song4",
-    description: "A bouncy groove where the drums and bass lock together in the middle, and the percussion and ear candy (plucked synth and pitched-up vocal stabs) answer each other from the sides.",
-    targets: [
-      { channelId: 1, targetFader: 0, targetPan: 0, targetLow: 3, targetHigh: 2 },      // Drums
-      { channelId: 2, targetFader: -4, targetPan: 0.6, targetLow: -6, targetHigh: 4 },  // Perc
-      { channelId: 3, targetFader: -2, targetPan: 0, targetLow: 4, targetHigh: -3 },    // Bass
-      { channelId: 4, targetFader: -8, targetPan: 0.4, targetLow: -5, targetHigh: -2 }, // Synths
-      { channelId: 5, targetFader: -5, targetPan: -0.7, targetLow: -3, targetHigh: 3 }, // Ear Candy
-      { channelId: 6, targetFader: 3, targetPan: 0, targetLow: -4, targetHigh: 3 }      // Vocals
-    ]
-  }
-];
-
-/** Full console settings for a reference: a zeroed console with the targets applied. */
-export function buildReferenceMix(profile: ReferenceProfile): { channels: ChannelSettings[]; master: MasterSettings } {
-  const channels = makeDefaultChannels(profile.songId).map((ch) => {
-    const t = profile.targets.find((x) => x.channelId === ch.id);
-    return t
-      ? { ...ch, faderLevel: t.targetFader, pan: t.targetPan, eqLow: t.targetLow, eqHigh: t.targetHigh }
-      : ch;
-  });
-  return { channels, master: makeDefaultMaster() };
-}
+import {
+  REFERENCE_PROFILES, ReferenceProfile, ReferenceChange, MatchRounds, ChangeKind,
+  finalMatchScore, isMatchDone, judgeMatch, matchGradePct, movedCount
+} from '../utils/matchMix';
 
 interface MatchTheMixProps {
   channels: ChannelSettings[];
   activeProfileId: string | null;
   listening: 'A' | 'B';
   isPlaying: boolean;
+  /** The song is still downloading (progress 0 to 1). */
+  songLoading: boolean;
+  songLoadProgress: number;
   matchScores: Record<string, number>;
+  matchRounds: MatchRounds;
   /** The references this assignment includes (default: all of them). */
   profiles?: ReferenceProfile[];
   onStartProfile: (profile: ReferenceProfile) => void;
   onListen: (which: 'A' | 'B') => void;
   onPlay: () => void;
   onPause: () => void;
-  onSaveMatchScore: (profileId: string, percentage: number) => void;
-  onTryAgain: () => void;
+  onCheck: (profileId: string, score: number) => void;
+  onFinalize: (profileId: string, score: number) => void;
+  onStartOver: () => void;
+  /** Where to go once every reference is finalized. */
+  nextPart?: { label: string; go: () => void };
 }
 
-/**
- * Score one setting from 0 to 1. Being within `tolerance` of the target is perfect.
- * Beyond that, credit drops in proportion to how far the target is from a fresh,
- * zeroed console, so leaving the console untouched earns little credit.
- */
-function paramScore(diff: number, target: number, tolerance: number, minSpan: number): number {
-  const span = Math.max(Math.abs(target), minSpan); // fresh console sits at 0 for all four settings
-  const err = Math.max(0, diff - tolerance);
-  return Math.max(0, Math.min(1, 1 - err / span));
-}
+const GROUPS: { label: string; kinds: ChangeKind[] }[] = [
+  { label: 'Panning', kinds: ['pan'] },
+  { label: 'Volume', kinds: ['fader'] },
+  { label: 'EQ', kinds: ['eqLow', 'eqHigh'] }
+];
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+const panText = (p: number) => (Math.abs(p) < 0.05 ? 'center' : `${p < 0 ? 'L' : 'R'}${Math.round(Math.abs(p) * 64)}`);
+const dbText = (v: number) => (v <= -50 ? 'off' : `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`);
+const valueText = (kind: ChangeKind, v: number) => (kind === 'pan' ? panText(v) : dbText(Math.abs(v) < 0.05 ? 0 : v));
 
-const describePan = (p: number) => (Math.abs(p) < 0.05 ? 'center' : p < 0 ? 'left' : 'right');
+/** What the reference did, in words (shown only after the mix is finalized). */
+function answerText(c: ReferenceChange): string {
+  if (c.kind === 'pan') return `Panned ${Math.abs(c.value) < 0.6 ? 'partway ' : ''}${c.value < 0 ? 'left' : 'right'}`;
+  if (c.kind === 'fader') return c.value > 0 ? 'Turned up' : 'Turned down';
+  return `${c.kind === 'eqLow' ? 'LOW' : 'HIGH'} EQ ${c.value > 0 ? 'boosted' : 'cut'}`;
+}
 
 export const MatchTheMix: React.FC<MatchTheMixProps> = ({
   channels,
   activeProfileId,
   listening,
   isPlaying,
+  songLoading,
+  songLoadProgress,
   matchScores,
+  matchRounds,
   profiles,
   onStartProfile,
   onListen,
   onPlay,
   onPause,
-  onSaveMatchScore,
-  onTryAgain
+  onCheck,
+  onFinalize,
+  onStartOver,
+  nextPart
 }) => {
-  const [evaluationResult, setEvaluationResult] = useState<{
-    overallScore: number;
-    breakdown: { name: string; score: number; notes: string[] }[];
-  } | null>(null);
-
   const list = profiles && profiles.length ? profiles : REFERENCE_PROFILES;
-  const currentProfile = list.find((p) => p.id === activeProfileId) || list[0];
-  const song = BUILTIN_SONGS.find((s) => s.id === currentProfile.songId);
+  const profile = list.find((p) => p.id === activeProfileId) || list[0];
+  const song = BUILTIN_SONGS.find((s) => s.id === profile.songId);
+  const round = matchRounds[profile.id];
+  const finalized = !!round?.final;
 
-  const [needsMoves, setNeedsMoves] = useState(false);
+  // The feedback shown is the mix as it was when the button was pressed, not the console right now
+  const [feedback, setFeedback] = useState<{ id: string; final: boolean; result: ReturnType<typeof judgeMatch> } | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const shown = feedback?.id === profile.id && feedback.final === finalized ? feedback.result : null;
+  const moved = movedCount(channels);
+  const canCheck = moved >= 2;
 
-  const handleEvaluateMix = () => {
-    // "Trying" means moving something: an untouched console doesn't earn the 50% for trying
-    const touched = channels.some((c) => c.faderLevel !== 0 || c.pan !== 0 || c.eqLow !== 0 || c.eqHigh !== 0 || c.mute);
-    if (!touched) {
-      setEvaluationResult(null);
-      setNeedsMoves(true);
-      return;
-    }
-    setNeedsMoves(false);
-    let totalScoreSum = 0;
-    const breakdown = currentProfile.targets.map((target) => {
-      const ch = channels.find((c) => c.id === target.channelId);
-      if (!ch) return { name: `Ch ${target.channelId}`, score: 0, notes: ['Channel missing'] };
-
-      // A muted channel is effectively -∞
-      const fader = ch.mute ? -60 : ch.faderLevel;
-      const faderDiff = Math.abs(fader - target.targetFader);
-      const panDiff = Math.abs(ch.pan - target.targetPan);
-      const lowDiff = Math.abs(ch.eqLow - target.targetLow);
-      const highDiff = Math.abs(ch.eqHigh - target.targetHigh);
-
-      const chScore = Math.round(
-        100 *
-          (paramScore(faderDiff, target.targetFader, 1, 4) * 0.45 +
-            paramScore(panDiff, target.targetPan, 0.1, 0.4) * 0.25 +
-            paramScore(lowDiff, target.targetLow, 1.5, 4) * 0.15 +
-            paramScore(highDiff, target.targetHigh, 1.5, 4) * 0.15)
-      );
-      totalScoreSum += chScore;
-
-      // Hints point a direction without revealing the exact setting
-      const notes: string[] = [];
-      if (faderDiff > 2.5) notes.push(fader > target.targetFader ? 'Too loud' : 'Too quiet');
-      if (panDiff > 0.25) {
-        if (Math.abs(target.targetPan) < 0.05) notes.push('Should be closer to center');
-        else notes.push(`Should sit more to the ${describePan(target.targetPan)}`);
-      }
-      if (lowDiff > 3) notes.push(ch.eqLow > target.targetLow ? 'Too much low end' : 'Needs more low end');
-      if (highDiff > 3) notes.push(ch.eqHigh > target.targetHigh ? 'Too bright' : 'Needs more brightness');
-      if (notes.length === 0) notes.push('Close match!');
-
-      return { name: ch.name, score: chScore, notes };
-    });
-
-    const overall = Math.round(totalScoreSum / currentProfile.targets.length);
-    setEvaluationResult({ overallScore: overall, breakdown });
-    announce(`Your mix is ${overall} percent of the way to the reference.`);
-    onSaveMatchScore(currentProfile.id, overall);
+  const open = (p: ReferenceProfile) => {
+    setConfirming(false);
+    onStartProfile(p);
+  };
+  const check = () => {
+    const result = judgeMatch(profile, channels);
+    setFeedback({ id: profile.id, final: false, result });
+    onCheck(profile.id, result.score);
+    announce(`Score at your check: ${matchGradePct(result.score)} percent.`);
+  };
+  const finalize = () => {
+    const result = judgeMatch(profile, channels);
+    const score = finalMatchScore(result.score, round!.check);
+    setConfirming(false);
+    setFeedback({ id: profile.id, final: true, result });
+    onFinalize(profile.id, score);
+    announce(`Final score: ${matchGradePct(score)} percent.`);
   };
 
-  const bestForProfile = matchScores[currentProfile.id];
+  const at = list.indexOf(profile);
+  const nextMix = [...list.slice(at + 1), ...list.slice(0, at)].find((p) => !isMatchDone(matchScores, matchRounds, p.id));
+  const counts = GROUPS.map((g) => ({ ...g, n: profile.changes.filter((c) => g.kinds.includes(c.kind)).length })).filter((g) => g.n);
+  const score = matchScores[profile.id];
+  const big = 'px-5 py-3 bg-meter-500 hover:bg-meter-400 disabled:bg-zinc-800 disabled:text-zinc-500 disabled:border-zinc-700 text-zinc-950 font-mono font-bold text-xs rounded-lg shadow-lg border border-meter-300/50 transition-colors';
+  const quiet = 'px-4 py-2.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-mono font-bold text-xs border border-zinc-600 transition-colors';
 
   return (
     <div className="w-full max-w-4xl mx-auto flex flex-col gap-6 pb-2">
       <div className="bg-zinc-900 border border-zinc-800 rounded-xl p-4 sm:p-6 shadow-xl flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-zinc-800 pb-3">
           <div className="flex flex-col">
-            <span className="text-xs font-mono font-bold text-meter-400 uppercase">
-              CRITICAL LISTENING LAB
-            </span>
-            <h2 className="text-2xl font-bold text-zinc-100 mt-0.5">
-              MATCH THE MIX (BLIND A/B)
-            </h2>
+            <span className="text-xs font-mono font-bold text-meter-400 uppercase">CRITICAL LISTENING LAB</span>
+            <h2 className="text-2xl font-bold text-zinc-100 mt-0.5">MATCH THE MIX (BLIND A/B)</h2>
           </div>
           <span className="text-xs font-mono text-zinc-400">
-            BEST SCORE ON THIS MIX:{' '}
-            <strong className="text-emerald-400">{bestForProfile !== undefined ? `${bestForProfile}%` : '—'}</strong>
+            {finalized ? 'FINAL SCORE' : 'SCORE SO FAR'}:{' '}
+            <strong className="text-zinc-100">{score !== undefined ? `${matchGradePct(score)}%` : '—'}</strong>
           </span>
         </div>
 
@@ -206,22 +124,16 @@ export const MatchTheMix: React.FC<MatchTheMixProps> = ({
           {list.map((p) => (
             <button
               key={p.id}
-              onClick={() => {
-                if (p.id === activeProfileId) return;
-                setEvaluationResult(null);
-                setNeedsMoves(false);
-                onStartProfile(p);
-              }}
+              onClick={() => p.id !== activeProfileId && open(p)}
               className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold border transition-colors ${
                 p.id === activeProfileId
                   ? 'bg-meter-500/15 text-meter-300 border-meter-400'
                   : 'bg-zinc-800 text-zinc-400 border-zinc-700 hover:bg-zinc-750'
               }`}
             >
+              {isMatchDone(matchScores, matchRounds, p.id) && '✓ '}
               {p.name}
-              {matchScores[p.id] !== undefined && (
-                <span className="ml-1.5 text-emerald-300">{matchScores[p.id]}%</span>
-              )}
+              {matchScores[p.id] !== undefined && <span className="ml-1.5 text-zinc-100">{matchGradePct(matchScores[p.id])}%</span>}
             </button>
           ))}
         </div>
@@ -230,11 +142,14 @@ export const MatchTheMix: React.FC<MatchTheMixProps> = ({
           <span>
             <strong className="text-meter-300">Song:</strong> {song?.title}
           </span>
-          <span>{currentProfile.description}</span>
+          <span>{profile.description}</span>
+          <span>
+            <strong className="text-meter-300">Your console starts at zero. The reference has {profile.changes.length} changes:</strong>{' '}
+            {counts.map((g) => (g.label === 'Panning' ? plural(g.n, 'part') + ' panned' : g.label === 'Volume' ? plural(g.n, 'volume change') : plural(g.n, 'EQ boost or cut'))).join(', ')}.
+          </span>
           <span className="text-zinc-400">
-            <strong className="text-zinc-300">How it works:</strong> A is a hidden reference mix. B is your mix. The console
-            below only ever shows <em>your</em> settings, so you have to match A by ear. Only the{' '}
-            <strong className="text-zinc-200">faders, pan, LOW EQ and HIGH EQ</strong> count toward your score.
+            <strong className="text-zinc-300">How it works:</strong> A is a hidden reference mix. B is your mix, on the console below. Match A by ear.
+            You get one check with a score and some hints, then you can keep working before you finalize.
           </span>
         </div>
 
@@ -242,11 +157,14 @@ export const MatchTheMix: React.FC<MatchTheMixProps> = ({
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 bg-zinc-950 p-3 sm:p-4 rounded-lg border border-zinc-800">
           <button
             onClick={isPlaying ? onPause : onPlay}
-            className={`px-4 py-3 rounded-lg font-mono font-bold text-sm transition-colors ${
-              isPlaying ? 'bg-amber-500 hover:bg-amber-400 text-zinc-950' : 'bg-emerald-500 hover:bg-emerald-400 text-zinc-950'
+            disabled={songLoading && !isPlaying}
+            className={`min-w-[9rem] px-4 py-3 rounded-lg font-mono font-bold text-sm transition-colors ${
+              songLoading
+                ? 'bg-zinc-800 text-zinc-300'
+                : isPlaying ? 'bg-amber-500 hover:bg-amber-400 text-zinc-950' : 'bg-emerald-500 hover:bg-emerald-400 text-zinc-950'
             }`}
           >
-            {isPlaying ? '❚❚ PAUSE' : '▶ PLAY'}
+            {songLoading ? `LOADING ${Math.round(songLoadProgress * 100)}%` : isPlaying ? '❚❚ PAUSE' : '▶ PLAY'}
           </button>
 
           <div className="flex flex-1 rounded-lg overflow-hidden border border-zinc-700">
@@ -272,72 +190,105 @@ export const MatchTheMix: React.FC<MatchTheMixProps> = ({
             </button>
           </div>
 
-          <button
-            onClick={handleEvaluateMix}
-            className="px-5 py-3 bg-meter-500 hover:bg-meter-400 text-zinc-950 font-mono font-bold text-xs rounded-lg shadow-lg border border-meter-300/50 transition-colors"
-          >
-            CHECK MY MATCH
-          </button>
+          {!round && (
+            <button onClick={check} disabled={!canCheck} className={big}>
+              CHECK MY MATCH
+            </button>
+          )}
+          {round && !finalized && (
+            <button onClick={() => setConfirming(true)} className={big}>
+              FINALIZE MIX
+            </button>
+          )}
         </div>
 
         <p className="text-[11px] font-mono text-zinc-500 -mt-2">
           {listening === 'A'
             ? 'Now hearing A (reference). Touching any console control switches you back to B.'
             : 'Now hearing B (your mix). Adjust the console below, then flip back to A to compare.'}
+          {!round && !canCheck && ' Move at least two controls to check.'}
         </p>
 
-        {needsMoves && (
-          <div className="text-xs font-mono text-amber-300 bg-amber-950/30 border border-amber-800/50 rounded-lg px-3 py-2">
-            Your console is still at zero. Listen to A, then move the faders, pan, LOW and HIGH EQ before checking.
+        {/* Between the check and FINALIZE: a score and broad hints, no part names */}
+        {round && !finalized && (
+          <div className="bg-zinc-950 p-4 sm:p-5 rounded-lg border border-meter-500/50 flex flex-col gap-3">
+            <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+              <span className="text-lg sm:text-xl font-display font-bold tracking-wider text-meter-400">SCORE AT YOUR CHECK</span>
+              <span className="text-2xl font-mono font-extrabold text-meter-400">{matchGradePct(round.check)}%</span>
+            </div>
+            {shown && (
+              <ul className="flex flex-col gap-1.5 text-[13px] font-mono text-zinc-200">
+                {counts.map((g) => {
+                  const right = shown.changes.filter((c) => g.kinds.includes(c.kind) && c.right).length;
+                  return (
+                    <li key={g.label}>
+                      <strong className="inline-block w-20 text-zinc-100">{g.label}</strong>
+                      {right === g.n ? 'Sounds right.' : `${right} of ${g.n} right.`}
+                    </li>
+                  );
+                })}
+                {shown.strays.length > 0 && <li>You also moved something the reference left alone.</li>}
+              </ul>
+            )}
+            <p className="text-[13px] font-mono text-zinc-300">
+              Listen again and keep working. Improvements you make now earn 75% of their points, and your score can't go down.
+            </p>
+            {confirming ? (
+              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-zinc-700 bg-zinc-900 p-3">
+                <span className="flex-1 min-w-[12rem] text-[13px] font-mono text-zinc-100">This locks in your score and shows the answers. Ready?</span>
+                <button onClick={finalize} className={big}>YES, FINALIZE</button>
+                <button onClick={() => setConfirming(false)} className={quiet}>NOT YET</button>
+              </div>
+            ) : (
+              <button onClick={onStartOver} className={`${quiet} self-start`} title="Put every control back to zero (your check still counts)">
+                ↺ START MY MIX OVER
+              </button>
+            )}
           </div>
         )}
 
-        {/* Evaluation Breakdown */}
-        {evaluationResult && (
+        {/* Finalized: the score, what the reference did, and where to go next */}
+        {finalized && (
           <div className="bg-zinc-950 p-4 sm:p-5 rounded-lg border border-meter-500/50 flex flex-col gap-3">
-            <div className="flex items-center justify-between">
-              <span className="text-lg sm:text-xl font-display font-bold tracking-wider text-meter-400">HOW CLOSE ARE YOU?</span>
-              <span className="text-2xl font-mono font-extrabold text-meter-400">{evaluationResult.overallScore}%</span>
+            <div className="flex items-center justify-between border-b border-zinc-800 pb-3">
+              <div>
+                <span className="block text-lg sm:text-xl font-display font-bold tracking-wider text-meter-400">FINAL SCORE</span>
+                {score !== round!.check && (
+                  <span className="text-[11px] font-mono text-zinc-400">At your check: {matchGradePct(round!.check)}%</span>
+                )}
+              </div>
+              <span className="text-2xl font-mono font-extrabold text-meter-400">{matchGradePct(score ?? round!.check)}%</span>
             </div>
-
-            <div className="flex flex-col gap-2 border-t border-zinc-800 pt-3">
-              {evaluationResult.breakdown.map((item, i) => (
-                <div
-                  key={i}
-                  className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono p-2 bg-zinc-900 rounded border border-zinc-850"
-                >
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                    <span className="font-bold text-zinc-200 w-32 truncate">{item.name}</span>
-                    <span className="text-zinc-400">{item.notes.join(' · ')}</span>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-[11px] font-mono font-bold text-zinc-400">WHAT THE REFERENCE DID</span>
+              {profile.changes.map((c, i) => {
+                const mine = shown?.changes[i];
+                const name = song?.stems[c.channelId - 1]?.name ?? `Ch ${c.channelId}`;
+                return (
+                  <div key={i} className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs font-mono p-2 bg-zinc-900 rounded border border-zinc-850">
+                    <span className="font-bold text-zinc-200 w-28 truncate">{name}</span>
+                    <span className="flex-1 min-w-[10rem] text-zinc-300">{answerText(c)} ({valueText(c.kind, c.value)})</span>
+                    {mine && (
+                      <span className={mine.right ? 'text-emerald-300' : 'text-amber-300'}>
+                        {mine.right ? '✓ Got it' : `Yours: ${valueText(c.kind, mine.yours)}`}
+                      </span>
+                    )}
                   </div>
-                  <div className="flex items-center gap-2">
-                    <div className="w-20 bg-zinc-800 h-2 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full ${item.score > 80 ? 'bg-emerald-400' : item.score > 50 ? 'bg-amber-400' : 'bg-rose-400'}`}
-                        style={{ width: `${item.score}%` }}
-                      />
-                    </div>
-                    <span className="font-bold text-zinc-100 w-10 text-right">{item.score}%</span>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
+              {shown && shown.strays.length > 0 && (
+                <p className="text-xs font-mono text-zinc-400">You also moved something the reference left alone on: {shown.strays.join(', ')}.</p>
+              )}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-[11px] text-zinc-500 font-mono flex-1 min-w-[200px]">
-                Your best score for each reference is what counts toward your grade: 50% for trying it, plus up to
-                50% more for how close you get. Keep adjusting and check again, or start over from a fresh console.
+              <p className="text-[11px] text-zinc-400 font-mono flex-1 min-w-[200px]">
+                50% for trying it, plus up to 50% for how close you got. This is the score on Turn In. You can still flip between A and B to compare.
               </p>
-              <button
-                onClick={() => {
-                  setEvaluationResult(null);
-                  setNeedsMoves(false);
-                  onTryAgain();
-                }}
-                className="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-mono font-bold text-xs border border-zinc-600"
-                title="Reset the console to zero and try this reference again (your best score is kept)"
-              >
-                ↺ TRY AGAIN
-              </button>
+              {nextMix ? (
+                <button onClick={() => open(nextMix)} className={big}>NEXT MIX: {nextMix.name.split(':')[0].toUpperCase()} →</button>
+              ) : (
+                nextPart && <button onClick={nextPart.go} className={big}>NEXT: {nextPart.label.toUpperCase()} →</button>
+              )}
             </div>
           </div>
         )}

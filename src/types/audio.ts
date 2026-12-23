@@ -3,7 +3,6 @@ export interface StemDefinition {
   name: string;
   type: 'drums' | 'bass' | 'vocal' | 'guitar' | 'synth' | 'perc';
   color: string;
-  data?: string; // Optional Base64 data URL if provided by user
   url?: string; // Optional static audio file path/URL
   gainFactor?: number; // Optional gain scaling factor (e.g. 10^(-3/20) for -3dB)
 }
@@ -14,7 +13,6 @@ export interface SongDefinition {
   bpm: number;
   key: string;
   stems: StemDefinition[];
-  stemGainDb?: number; // Optional default gain adjustment in dB
   durationSec?: number; // Loop length of recorded songs, shown while the audio is still loading
   edgeFadeMs?: number; // Tiny fade in/out baked into each stem's start and end when it loads, so the loop point never clicks
 }
@@ -107,7 +105,9 @@ export interface StudentSubmission {
   scores: {
     scenarios: Record<number, number>; // scenario id -> points
     whatChanged: number;               // best correct answers out of 8 (What Changed? drill)
+    whatChangedDone?: boolean;         // finished a set, even with 0 right (absent in older codes when 0)
     matchScores: Record<string, number>; // reference id -> best % match
+    matchRounds?: Record<string, { check: number; final: boolean }>; // checked / finalized (missing in older codes)
     learnCompleted: boolean;
     learnSteps?: number[];             // Mixer Academy steps finished (1-based); absent in older codes
     totalPercentage: number;

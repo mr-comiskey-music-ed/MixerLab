@@ -25,7 +25,7 @@ interface Stop {
 
 const db = (v: number) => (v <= -59 ? '-∞ dB' : `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`);
 const eqDb = (v: number) => (Math.abs(v) < 0.5 ? '0' : `${v > 0 ? '+' : ''}${Math.round(v)}`);
-const pan = (v: number) => (Math.abs(v) < 0.05 ? 'C' : `${v < 0 ? 'L' : 'R'}${Math.round(Math.abs(v) * 100)}`);
+const pan = (v: number) => (Math.abs(v) < 0.05 ? 'C' : `${v < 0 ? 'L' : 'R'}${Math.round(Math.abs(v) * 64)}`);
 const hz = (v: number) => (v >= 1000 ? `${+(v / 1000).toFixed(1)}k` : `${Math.round(v)}`);
 
 /** The path through one channel, in the same order and words as Learn's Signal Flow step. */

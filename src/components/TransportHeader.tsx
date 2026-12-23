@@ -1,6 +1,7 @@
 import { LogoIcon, LogoWordmark } from './BrandLogo';
 import React, { useRef } from 'react';
 import { BUILTIN_SONGS } from '../audio/songs';
+import { usePlayTime } from '../utils/meterStore';
 import { TabId, isChallengeTab, tabAccent } from '../types/audio';
 
 interface TransportHeaderProps {
@@ -9,13 +10,10 @@ interface TransportHeaderProps {
   songLoading?: boolean;
   songLoadProgress?: number;
   isPlaying: boolean;
-  isLooping: boolean;
-  currentTime: number;
   duration: number;
   onPlay: () => void;
   onPause: () => void;
   onStop: () => void;
-  onToggleLoop: () => void;
   onSeek: (time: number) => void;
   consoleView: 'analog' | 'digital';
   onToggleConsoleView: (view: 'analog' | 'digital') => void;
@@ -27,19 +25,38 @@ interface TransportHeaderProps {
   statusSlot?: React.ReactNode;
 }
 
+const formatTime = (sec: number) => {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  const tenths = Math.floor((sec % 1) * 10);
+  return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}.${tenths}`;
+};
+
+// The clock and the position slider redraw on their own, so the rest of the header stays still.
+const PlayClock = () => <>{formatTime(usePlayTime())}</>;
+const SongScrubber: React.FC<{ duration: number; onSeek: (time: number) => void }> = ({ duration, onSeek }) => (
+  <input
+    type="range"
+    aria-label="Song position"
+    min={0}
+    max={duration || 8}
+    step={0.1}
+    value={usePlayTime()}
+    onChange={(e) => onSeek(parseFloat(e.target.value))}
+    className="block w-full accent-meter-400 cursor-pointer"
+  />
+);
+
 export const TransportHeader: React.FC<TransportHeaderProps> = ({
   currentSongId,
   onSelectSong,
   songLoading = false,
   songLoadProgress = 0,
   isPlaying,
-  isLooping,
-  currentTime,
   duration,
   onPlay,
   onPause,
   onStop,
-  onToggleLoop,
   onSeek,
   consoleView,
   onToggleConsoleView,
@@ -51,13 +68,6 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
   statusSlot
 }) => {
   const multiFileInputRef = useRef<HTMLInputElement>(null);
-
-  const formatTime = (sec: number) => {
-    const m = Math.floor(sec / 60);
-    const s = Math.floor(sec % 60);
-    const tenths = Math.floor((sec % 1) * 10);
-    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}.${tenths}`;
-  };
 
   const ownPlayButton = activeTab === 'learn' || activeTab === 'whatchanged' || activeTab === 'match';
 
@@ -138,10 +148,11 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
       </div>
 
       {/* Middle Row: Transport Bar & Navigation Tabs */}
-      {/* Fixed height on md+ so the bar doesn't jump when a tab hides the transport or its play/stop buttons. */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5 pt-2 border-t border-zinc-850 md:min-h-[55px] pointer-coarse:md:min-h-[67px]">
+      {/* One fixed height on lg+, whatever the tab shows in it, so nothing below ever shifts: the song menu and the
+          scrubber give up width instead of wrapping to a second line. */}
+      <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-2 lg:gap-3 pt-2 border-t border-zinc-850 lg:h-[49px] pointer-coarse:lg:h-[57px]">
         {/* Navigation Tabs (horizontally scrollable on mobile) */}
-        <nav className="flex flex-wrap md:flex-nowrap items-center gap-1 md:overflow-x-auto pb-1 md:pb-0 scrollbar-none shrink-0">
+        <nav className="flex flex-wrap md:flex-nowrap items-center gap-1 shrink-0">
           {[
             { id: 'learn', label: 'LEARN' },
             { id: 'console', label: 'MIX CONSOLE' },
@@ -174,14 +185,14 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
         {/* Synchronized Transport Controls (wrapping on mobile).
             Hidden in EQ Wizard (its own clips) and Grade Report (nothing to play). */}
         {activeTab !== 'eqwizard' && activeTab !== 'grades' && (
-        <div className="flex flex-wrap items-center gap-2 bg-zinc-900/90 px-2.5 py-1.5 rounded-lg border border-zinc-800 md:min-h-[46px] pointer-coarse:md:min-h-[58px]">
+        <div className="flex min-w-0 items-center gap-2 bg-zinc-900/90 px-2 rounded-lg border border-zinc-800 h-10 pointer-coarse:h-12">
           {/* Song Selector */}
           <select
             value={currentSongId}
             onChange={(e) => onSelectSong(e.target.value)}
-            disabled={activeTab === 'match' || activeTab === 'whatchanged'}
-            title={activeTab === 'match' ? 'In Match the Mix, the song is set by the reference you pick' : activeTab === 'whatchanged' ? 'What Changed? always uses Quack' : 'Choose a song'}
-            className="disabled:opacity-60 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs font-mono text-zinc-200 focus:border-meter-500"
+            disabled={activeTab === 'match' || activeTab === 'whatchanged' || activeTab === 'learn'}
+            title={activeTab === 'match' ? 'In Match the Mix, the song is set by the reference you pick' : activeTab === 'whatchanged' ? 'What Changed? always uses Quack' : activeTab === 'learn' ? 'Learn always uses Card Game' : 'Choose a song'}
+            className="min-w-[5.5rem] flex-1 truncate disabled:opacity-60 bg-zinc-950 border border-zinc-800 rounded px-2 py-1 text-xs font-mono text-zinc-200 focus:border-meter-500"
           >
             {BUILTIN_SONGS.map((s) => (
               <option key={s.id} value={s.id}>
@@ -192,7 +203,7 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
 
           {/* Transport Buttons (not on screens with their own big PLAY button; Space still plays) */}
           {!ownPlayButton && (
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             {isPlaying ? (
               <button
                 onClick={onPause}
@@ -222,14 +233,16 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
           )}
 
           {/* Timecode Readout */}
-          <div className="text-xs font-mono font-bold tabular-nums text-meter-400 bg-zinc-950 px-2 py-1 rounded border border-zinc-850">
-            {formatTime(currentTime)} / {formatTime(duration)}
+          <div className="shrink-0 whitespace-nowrap text-xs font-mono font-bold tabular-nums text-meter-400 bg-zinc-950 px-2 py-1 rounded border border-zinc-850">
+            <PlayClock />
+            <span className="hidden sm:inline lg:hidden xl:inline"> / {formatTime(duration)}</span>
           </div>
 
           {/* Scrubber slot: shows the loading bar while a new song downloads, then the playhead slider */}
+          <div className="flex h-6 w-24 sm:w-40 min-w-[3.5rem] shrink-[4] items-center">
           {songLoading ? (
             <div
-              className="relative w-28 sm:w-44 h-5 rounded bg-zinc-950 border border-zinc-800 overflow-hidden"
+              className="relative w-full h-5 rounded bg-zinc-950 border border-zinc-800 overflow-hidden"
               role="progressbar"
               aria-label="Loading song"
               aria-valuemin={0}
@@ -242,21 +255,13 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
                 style={{ width: `${Math.max(3, songLoadProgress * 100)}%` }}
               />
               <span className="absolute inset-0 flex items-center justify-center text-[10px] font-mono font-bold tabular-nums text-zinc-100">
-                LOADING {Math.round(songLoadProgress * 100)}%
+                <span className="hidden sm:inline">LOADING&nbsp;</span>{Math.round(songLoadProgress * 100)}%
               </span>
             </div>
           ) : (
-            <input
-              type="range"
-              aria-label="Song position"
-              min={0}
-              max={duration || 8}
-              step={0.1}
-              value={currentTime}
-              onChange={(e) => onSeek(parseFloat(e.target.value))}
-              className="w-28 sm:w-44 accent-meter-400 cursor-pointer"
-            />
+            <SongScrubber duration={duration} onSeek={onSeek} />
           )}
+          </div>
         </div>
         )}
       </div>

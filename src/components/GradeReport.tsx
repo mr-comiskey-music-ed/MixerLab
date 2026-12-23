@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
+import type { MatchRounds } from '../utils/matchMix';
 import { AssignmentStep, ReportSteps } from './AssignmentBar';
 import { ChannelSettings, MasterSettings, MyMix, StudentSubmission, EqWizardScores, EqWizardMeta, LEARN_STEPS } from '../types/audio';
 import { BUILTIN_SONGS } from '../audio/songs';
 import { summarizeMixChanges } from '../utils/mixChanges';
 import { workSummary } from '../utils/workSummary';
-import { encodeSubmission, decodeSubmission, extractCodes, findBrokenCodes, countCodes } from '../utils/submissionCodec';
+import { encodeSubmission, decodeSubmission, extractCodes, findBrokenCodes, brokenCodeNames, countCodes } from '../utils/submissionCodec';
 import { announce } from '../utils/announce';
+import { useKept } from '../utils/useKept';
 import {
   Assignment, AssignmentItem, ASSIGNMENT_ITEMS, EVERYTHING, GradePart, LevelMap, LevelResult, assignmentName, buildAssignmentLink,
   computeGrade, fmtSecs, isEverything, itemsToLetters, lettersToItems, levelCatalog, levelsToParam, paramToLevels
@@ -17,7 +19,9 @@ const totalGradeColor = (pct: number) => (pct >= 85 ? 'text-green-400' : pct >= 
 interface GradeReportProps {
   scenariosCompleted: Record<number, number>;
   whatChangedBest: number;
+  whatChangedFinished: boolean;
   matchScores: Record<string, number>;
+  matchRounds: MatchRounds;
   learnSteps: number[];
   myMix: MyMix | null;
   eqScores: EqWizardScores;
@@ -186,14 +190,42 @@ const LevelChips: React.FC<{ part: GradePart; compact?: boolean; showFlags?: boo
   );
 };
 
+/** "3/10 done" first, then the % on what was done (— when nothing is started yet). */
+const PartScore: React.FC<{ part: GradePart }> = ({ part }) => {
+  const extra = part.detail.split(' · ').slice(1).join(' · ');
+  return (
+    <div className="mt-1 font-mono">
+      <span className={`text-sm font-bold ${part.done >= part.total ? 'text-emerald-400' : part.started ? 'text-zinc-200' : 'text-amber-400'}`}>
+        {part.done}/{part.total} done
+      </span>
+      <span className="ml-2 text-sm font-bold text-zinc-100">{part.started ? `${part.percent}%` : '—'}</span>
+      {extra && <span className="block text-[11px] text-zinc-500">{extra}</span>}
+    </div>
+  );
+};
+
+/** A student's row in the class tables: how much is done, then the grade on it. */
+const TotalCell: React.FC<{ grade: ReturnType<typeof computeGrade> }> = ({ grade }) => (
+  <>
+    <span className="block text-[11px] font-normal text-zinc-400">{grade.doneCount}/{grade.totalCount} done</span>
+    {grade.parts.some((p) => p.started) ? (
+      <strong className={totalGradeColor(grade.total)}>{grade.total}%</strong>
+    ) : (
+      <span className="text-zinc-600">—</span>
+    )}
+  </>
+);
+
 const fmtDb = (v: number) => (v <= -59 ? '-∞' : `${v > 0 ? '+' : ''}${Number(v.toFixed(1))}`);
-const fmtPan = (p: number) => (Math.abs(p) < 0.005 ? 'C' : p < 0 ? `L${Math.round(Math.abs(p) * 100)}` : `R${Math.round(p * 100)}`);
+const fmtPan = (p: number) => (Math.abs(p) < 0.005 ? 'C' : p < 0 ? `L${Math.round(Math.abs(p) * 64)}` : `R${Math.round(p * 64)}`);
 const songTitle = (id: string) => BUILTIN_SONGS.find((s) => s.id === id)?.title || id;
 
 export const GradeReport: React.FC<GradeReportProps> = ({
   scenariosCompleted,
   whatChangedBest,
+  whatChangedFinished,
   matchScores,
+  matchRounds,
   learnSteps,
   myMix,
   eqScores,
@@ -205,35 +237,36 @@ export const GradeReport: React.FC<GradeReportProps> = ({
   broughtInName
 }) => {
   const learnCompleted = learnSteps.length >= LEARN_STEPS;
-  const [studentName, setStudentName] = useState<string>('');
-  const [generatedCode, setGeneratedCode] = useState<string>('');
+  // useKept: still here after a trip to another tab (this visit only, never stored)
+  const [studentName, setStudentName] = useKept<string>('turnin:name', '');
+  const [generatedCode, setGeneratedCode] = useKept<string>('turnin:code', '');
   const [copied, setCopied] = useState<boolean>(false);
   const [openChanges, setOpenChanges] = useState<number[]>([]); // batch rows with the My Mix change list open
   const [codeError, setCodeError] = useState<string>('');
 
-  // Teacher batch verifier state
-  const [batchInput, setBatchInput] = useState<string>('');
-  const [batchNote, setBatchNote] = useState<string>('');
-  const [rows, setRows] = useState<VerifiedRow[]>([]);
+  // Teacher batch verifier state. Kept, so LISTEN (which opens the Mix Console) doesn't lose the class.
+  const [batchInput, setBatchInput] = useKept<string>('desk:input', '');
+  const [batchNote, setBatchNote] = useKept<string>('desk:note', '');
+  const [rows, setRows] = useKept<VerifiedRow[]>('desk:rows', []);
   const [isVerifying, setIsVerifying] = useState(false);
-  const [sortField, setSortField] = useState<'name' | 'assignment' | 'total' | 'scenarios' | 'drill' | 'match' | 'mymix'>('name');
+  const [sortField, setSortField] = useKept<'name' | 'assignment' | 'total' | 'scenarios' | 'drill' | 'match' | 'mymix'>('desk:sort', 'name');
   const [classOpen, setClassOpen] = useState(false);
-  const [batchView, setBatchView] = useState<'levels' | 'parts'>('levels');
-  const [sortAsc, setSortAsc] = useState<boolean>(true);
+  const [batchView, setBatchView] = useKept<'levels' | 'parts'>('desk:view', 'levels');
+  const [sortAsc, setSortAsc] = useKept<boolean>('desk:asc', true);
 
   // Full report modal: either the student's own preview or a row from the batch
   const [reportIndex, setReportIndex] = useState<number | null>(null);
   const [previewSubmission, setPreviewSubmission] = useState<StudentSubmission | null>(null);
   const [copiedReportText, setCopiedReportText] = useState<boolean>(false);
 
-  const myScores = { scenarios: scenariosCompleted, whatChanged: whatChangedBest, matchScores, learnCompleted, learnSteps, totalPercentage: 0, eqWizard: eqScores, eqMeta };
+  const myScores = { scenarios: scenariosCompleted, whatChanged: whatChangedBest, whatChangedDone: whatChangedFinished, matchScores, matchRounds, learnCompleted, learnSteps, totalPercentage: 0, eqWizard: eqScores, eqMeta };
   const myGrade = computeGrade(myScores, myMix, assignment);
   const compositeGrade = myGrade.total;
   const assigned = (item: AssignmentItem) => assignment.items.includes(item);
   const workLines = workSummary(myGrade.parts, { whatChangedBest, myMix: assigned('mymix') ? myMix : null });
   // The code is a snapshot: once the student does more (or changes their name), say it's out of date.
-  const workKey = JSON.stringify([studentName.trim(), scenariosCompleted, whatChangedBest, matchScores, learnSteps, eqScores, assigned('mymix') ? myMix : null]);
-  const [codeKey, setCodeKey] = useState('');
+  const workKey = JSON.stringify([studentName.trim(), scenariosCompleted, whatChangedBest, whatChangedFinished, matchScores, matchRounds, learnSteps, eqScores, assigned('mymix') ? myMix : null]);
+  const [codeKey, setCodeKey] = useKept('turnin:codeKey', '');
   const codeIsStale = !!generatedCode && codeKey !== workKey;
 
   // Teacher: assignment link builder
@@ -241,8 +274,9 @@ export const GradeReport: React.FC<GradeReportProps> = ({
   const [linkLevels, setLinkLevels] = useState<LevelMap>(() => (isEverything(assignment) ? {} : assignment.levels ?? {}));
   const [linkTitle, setLinkTitle] = useState<string>(assignment.title);
   const [linkCopied, setLinkCopied] = useState(false);
-  // The grading desk always starts tucked behind the Teacher Tools button, so students see only their own report
-  const [teacherDeskOpen, setTeacherDeskOpen] = useState(false);
+  // The grading desk starts tucked behind the Teacher Tools button, so students see only their own report.
+  // Once opened it stays open for this visit (coming back from LISTEN lands on the same class).
+  const [teacherDeskOpen, setTeacherDeskOpen] = useKept('desk:open', false);
   const showTeacherDesk = teacherDeskOpen;
   // With Teacher Tools open, the desk comes first and the (usually empty) student report folds away.
   const [studentReportOpen, setStudentReportOpen] = useState(false);
@@ -262,7 +296,9 @@ export const GradeReport: React.FC<GradeReportProps> = ({
     scores: {
       scenarios: scenariosCompleted,
       whatChanged: whatChangedBest,
+      whatChangedDone: whatChangedFinished,
       matchScores,
+      matchRounds,
       learnCompleted,
       learnSteps,
       totalPercentage: compositeGrade,
@@ -302,8 +338,13 @@ export const GradeReport: React.FC<GradeReportProps> = ({
   const handleVerifyBatch = async () => {
     const lines = extractCodes(batchInput);
     const broken = findBrokenCodes(batchInput);
+    const owners = brokenCodeNames(batchInput);
+    const describeBroken = (b: string) => {
+      const code = b.length > 18 ? `${b.slice(0, 18)}…` : b;
+      return owners.has(b) ? `${code} (near “${owners.get(b)}”)` : code;
+    };
     const brokenNote = broken.length
-      ? ` ${broken.length} more ${broken.length === 1 ? 'thing starts' : 'things start'} with ML3 but ${broken.length === 1 ? "isn't a whole code" : "aren't whole codes"} (cut off or changed?): ${broken.map((b) => (b.length > 18 ? `${b.slice(0, 18)}…` : b)).join(', ')}. Ask ${broken.length === 1 ? 'that student' : 'those students'} to copy their code again.`
+      ? ` ${broken.length} more ${broken.length === 1 ? 'thing starts' : 'things start'} with ML3 but ${broken.length === 1 ? "isn't a whole code" : "aren't whole codes"} (cut off or changed?): ${broken.map(describeBroken).join(', ')}. Ask ${broken.length === 1 ? 'that student' : 'those students'} to copy their code again.`
       : '';
     setBatchNote((lines.length ? `Found ${lines.length} code${lines.length === 1 ? '' : 's'} in what you pasted.` : "I couldn't find any whole codes in that text. Codes start with ML3.") + brokenNote);
     setIsVerifying(true);
@@ -388,8 +429,8 @@ export const GradeReport: React.FC<GradeReportProps> = ({
         : levelCatalog(it.id).map((l) => ({ item: it.id, id: l.id, header: `${it.label}: ${l.label}` }))
     );
     const headers = [
-      'Student Name', 'Assignment', 'Grade %',
-      ...ASSIGNMENT_ITEMS.flatMap((it) => [`${it.label} %`, `${it.label} done`]),
+      'Student Name', 'Assignment', 'Done', "Grade % (on what's done)",
+      ...ASSIGNMENT_ITEMS.flatMap((it) => [`${it.label} done`, `${it.label} % (on what's done)`]),
       ...levelCols.map((c) => c.header),
       'What Changed best (of 8)', 'My Mix Song', 'My Mix Explanation', 'Worth a look', 'Checksum', 'Submitted'
     ];
@@ -400,10 +441,11 @@ export const GradeReport: React.FC<GradeReportProps> = ({
       return [
         csvCell(s!.student.name),
         csvCell(assignmentName(assignmentOf(s!))),
-        g.total,
+        csvCell(`${g.doneCount} of ${g.totalCount}`),
+        g.doneCount || g.total ? g.total : '',
         ...ASSIGNMENT_ITEMS.flatMap((it) => {
           const p = part(it.id);
-          return p ? [p.percent, csvCell(p.levels.length ? `${p.done}/${p.total}` : p.detail)] : ['', ''];
+          return p ? [csvCell(`${p.done} of ${p.total}`), p.started ? p.percent : ''] : ['', ''];
         }),
         ...levelCols.map((c) => {
           const p = part(c.item);
@@ -443,7 +485,14 @@ export const GradeReport: React.FC<GradeReportProps> = ({
     return ASSIGNMENT_ITEMS.map((it) => {
       const parts = grades.map((g) => g.parts.find((p) => p.id === it.id)).filter((p): p is GradePart => !!p);
       if (!parts.length) return null;
-      const partAvg = Math.round(parts.reduce((a, p) => a + p.percent, 0) / parts.length);
+      const begun = parts.filter((p) => p.started);
+      // Learn's class number is how far students got; every other part's is how well they did
+      const partAvg =
+        it.id === 'learn'
+          ? Math.round(parts.reduce((a, p) => a + (100 * p.done) / p.total, 0) / parts.length)
+          : begun.length
+          ? Math.round(begun.reduce((a, p) => a + p.percent, 0) / begun.length)
+          : null;
       const levelIds = (it.id === 'learn' ? Array.from({ length: LEARN_STEPS }, (_, i) => String(i + 1)) : levelCatalog(it.id).map((l) => l.id));
       const levels = levelIds
         .map((id) => {
@@ -463,9 +512,11 @@ export const GradeReport: React.FC<GradeReportProps> = ({
       return { item: it, students: parts.length, partAvg, levels };
     }).filter((x): x is NonNullable<typeof x> => !!x);
   })();
-  const classTotal = readableRows.length
-    ? Math.round(readableRows.reduce((a, r) => a + computeGrade(r.submission!.scores, r.submission!.myMix, assignmentOf(r.submission!)).total, 0) / readableRows.length)
-    : 0;
+  // Like every other average here: over the students who have done something
+  const classTotals = readableRows
+    .map((r) => computeGrade(r.submission!.scores, r.submission!.myMix, assignmentOf(r.submission!)))
+    .filter((g) => g.parts.some((p) => p.started));
+  const classTotal = classTotals.length ? Math.round(classTotals.reduce((a, g) => a + g.total, 0) / classTotals.length) : 0;
 
   // ---------- Report modal ----------
   const reportRow = reportIndex !== null ? readableRows[reportIndex] : null;
@@ -509,14 +560,19 @@ export const GradeReport: React.FC<GradeReportProps> = ({
             // Until the work is finished, show the score so far in a neutral colour, not a red "failing" one.
             const inProgress = assignmentSteps && assignmentSteps.length
               ? assignmentSteps.some((st) => st.id !== 'turnin' && !st.done)
-              : compositeGrade === 0;
+              : myGrade.doneCount < myGrade.totalCount;
             return inProgress ? (
               <span className="flex flex-col items-end leading-none">
-                <span className="text-2xl font-mono font-extrabold text-zinc-200">{compositeGrade}%</span>
-                <span className="mt-1 text-[11px] font-mono text-zinc-400">so far</span>
+                <span className="text-2xl font-mono font-extrabold text-zinc-200">{myGrade.doneCount}/{myGrade.totalCount} done</span>
+                {myGrade.parts.some((p) => p.started) && (
+                  <span className="mt-1 text-[11px] font-mono text-zinc-400">{compositeGrade}% on what you've done so far</span>
+                )}
               </span>
             ) : (
-              <span className={`text-2xl font-mono font-extrabold ${totalGradeColor(compositeGrade)}`}>{compositeGrade}%</span>
+              <span className="flex flex-col items-end leading-none">
+                <span className={`text-2xl font-mono font-extrabold ${totalGradeColor(compositeGrade)}`}>{compositeGrade}%</span>
+                <span className="mt-1 text-[11px] font-mono text-zinc-400">{myGrade.doneCount}/{myGrade.totalCount} done</span>
+              </span>
             );
           })()}
         </div>
@@ -600,17 +656,14 @@ export const GradeReport: React.FC<GradeReportProps> = ({
           {myGrade.parts.map((part) => (
             <div key={part.id} className={part.levels.length > 1 && part.id !== 'learn' ? 'col-span-2' : ''}>
               <span className="text-zinc-500">{part.label}:</span>
-              <div className={`text-sm font-bold mt-1 ${part.percent >= 100 ? 'text-emerald-400' : part.percent > 0 ? 'text-zinc-200' : 'text-amber-400'}`}>
-                {part.percent}%
-              </div>
-              <span className="text-[11px] text-zinc-500">{part.detail}</span>
+              <PartScore part={part} />
               <LevelChips part={part} compact />
             </div>
           ))}
         </div>
         <p className="text-[11px] font-mono text-zinc-500 -mt-2">
-          Your grade is an even split across {myGrade.parts.length === 1 ? 'this part' : `these ${myGrade.parts.length} parts`}.
-          {' '}Each part is the average of the levels you've done; "4/6 done" shows how many you've finished.
+          "4/6 done" is how much you've finished, and the % is how you did on that work. Trying something always starts you at
+          50%. Your overall % is an even split across the parts you've started, and your teacher sees both numbers.
           {assigned('mymix') && ' My Mix counts as done once you write at least 40 words; your teacher will also listen to it.'}
         </p>
 
@@ -660,7 +713,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
             <span className="text-xs font-mono font-bold text-meter-300 uppercase">1 · Create an assignment link</span>
             <p className="text-[11px] text-zinc-500 mt-0.5">
               Tick what students should do, then post the link in Google Classroom. Students who open it see only those
-              challenges, and their grade is an even split across what you picked. For items with levels, untick any
+              challenges. You'll see how much each student finished and their % on the work they did. For items with levels, untick any
               levels you want to leave out.
             </p>
           </div>
@@ -840,13 +893,9 @@ export const GradeReport: React.FC<GradeReportProps> = ({
                     if (!part) return <span className="text-zinc-700" title="Not in this assignment">·</span>;
                     if (id === 'whatchanged' && s.legacy) return <span className="text-zinc-600">old code</span>;
                     return (
-                      <span className={part.percent >= 100 ? 'text-emerald-400' : part.percent > 0 ? 'text-zinc-300' : 'text-amber-400'} title={part.detail}>
-                        {part.percent}%
-                        {part.levels.length > 0 && (
-                          <span className="block text-[10px] text-zinc-500 font-normal">
-                            {part.done}/{part.total}
-                          </span>
-                        )}
+                      <span className={`whitespace-nowrap ${part.done >= part.total ? 'text-emerald-400' : part.started ? 'text-zinc-300' : 'text-amber-400'}`} title={part.detail}>
+                        {part.done}/{part.total} done
+                        {part.started && <span className="block text-[11px] text-zinc-400 font-normal">{part.percent}%</span>}
                       </span>
                     );
                   };
@@ -873,7 +922,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
                           </span>
                         )}
                       </td>
-                      <td className={`p-3 font-bold ${totalGradeColor(grade.total)}`}>{grade.total}%</td>
+                      <td className="p-3 whitespace-nowrap"><TotalCell grade={grade} /></td>
                       <td className="p-3">{cell('learn')}</td>
                       <td className="p-3">{cell('whatchanged')}</td>
                       <td className="p-3">{cell('scenarios')}</td>
@@ -972,7 +1021,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
                       <div className="flex flex-wrap items-baseline justify-between gap-2">
                         <span className="text-xs font-mono font-bold text-zinc-200">{c.item.label}</span>
                         <span className="text-[11px] font-mono text-zinc-500">
-                          part average <strong className={totalGradeColor(c.partAvg)}>{c.partAvg}%</strong> ({c.students} student
+                          {c.item.id === 'learn' ? 'steps done' : 'part average'} {c.partAvg !== null ? <strong className={totalGradeColor(c.partAvg)}>{c.partAvg}%</strong> : <strong>—</strong>} ({c.students} student
                           {c.students === 1 ? '' : 's'})
                         </span>
                       </div>
@@ -1081,7 +1130,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
               </div>
               <div className="flex items-center gap-3">
                 <div className="flex flex-col items-end">
-                  <span className="text-[10px] font-mono text-zinc-400">GRADE</span>
+                  <span className="text-[11px] font-mono text-zinc-400">{reportGrade!.doneCount}/{reportGrade!.totalCount} DONE</span>
                   <span className={`text-3xl font-mono font-extrabold ${totalGradeColor(reportGrade!.total)}`}>{reportGrade!.total}%</span>
                 </div>
                 <button
@@ -1096,17 +1145,14 @@ export const GradeReport: React.FC<GradeReportProps> = ({
             {/* Score parts for this student's assignment, level by level */}
             <div className="flex flex-col gap-2">
               <span className="text-[11px] font-mono text-zinc-400">
-                Assignment: <strong className="text-zinc-200">{assignmentName(assignmentOf(report))}</strong> · even split across{' '}
-                {reportGrade!.parts.length} part{reportGrade!.parts.length === 1 ? '' : 's'} · each part averages the levels done
+                Assignment: <strong className="text-zinc-200">{assignmentName(assignmentOf(report))}</strong> · the % is on
+                work done, split evenly across the parts started ({reportGrade!.parts.filter((p) => p.started).length} of {reportGrade!.parts.length})
               </span>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {reportGrade!.parts.map((part) => (
                   <div key={part.id} className="bg-zinc-950 p-3 rounded-lg border border-zinc-800">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-[10px] font-mono text-zinc-400 uppercase font-semibold">{part.label}</span>
-                      <span className="text-lg font-mono font-bold text-zinc-100">{part.percent}%</span>
-                    </div>
-                    <span className="text-[11px] font-mono text-zinc-500">{part.detail}</span>
+                    <span className="text-[10px] font-mono text-zinc-400 uppercase font-semibold">{part.label}</span>
+                    <PartScore part={part} />
                     <LevelChips part={part} compact showFlags={!previewSubmission} />
                   </div>
                 ))}
@@ -1156,11 +1202,11 @@ export const GradeReport: React.FC<GradeReportProps> = ({
                       `MIXERLAB REPORT: ${report.student.name}\n` +
                       `Assignment: ${assignmentName(assignmentOf(report))}\n` +
                       `Submitted: ${new Date(report.timestamp).toLocaleString()}\n` +
-                      `Grade: ${reportGrade!.total}%\n` +
+                      `Done: ${reportGrade!.doneCount} of ${reportGrade!.totalCount}\nGrade on what's done: ${reportGrade!.total}%\n` +
                       reportGrade!.parts
                         .map(
                           (p) =>
-                            `${p.label}: ${p.percent}% (${p.detail})\n` +
+                            `${p.label}: ${p.detail}${p.started ? `, ${p.percent}%` : ''}\n` +
                             (p.id === 'learn'
                               ? ''
                               : p.levels.map((l) => `   ${l.label}: ${l.pct !== null ? `${l.pct}%` : 'not done'}\n`).join(''))
@@ -1274,7 +1320,7 @@ const MixSettingsTable: React.FC<{ channels: ChannelSettings[]; master: MasterSe
 type ClassSummaryItem = {
   item: { id: AssignmentItem; label: string };
   students: number;
-  partAvg: number;
+  partAvg: number | null;
   levels: { id: string; label: string; assigned: number; done: number; avg: number | null; top: number | null }[];
 };
 
@@ -1295,7 +1341,7 @@ const ClassGrid: React.FC<{
   // Columns: per item, its levels (or a single column for Learn / What Changed / My Mix)
   const cols = summary.flatMap((c) =>
     c.item.id === 'learn' || c.levels.length === 0
-      ? [{ item: c.item, id: '*', head: c.item.id === 'learn' ? 'steps' : '%', title: c.item.label, about: undefined as string | undefined, avg: (c.students ? c.partAvg : null) as number | null, sub: `${c.students}` }]
+      ? [{ item: c.item, id: '*', head: c.item.id === 'learn' ? 'steps' : '%', title: c.item.label, about: undefined as string | undefined, avg: c.partAvg as number | null, sub: `${c.students}` }]
       : c.levels.map((l) => ({
           item: c.item,
           id: l.id,
@@ -1394,12 +1440,12 @@ const ClassGrid: React.FC<{
                   {!r.isValid && <span className="ml-1 text-rose-400" title="Edited or damaged code">⚠</span>}
                   <FlagMark flags={r.flags} />
                 </td>
-                <td className={`p-2 font-bold ${totalGradeColor(g.total)}`}>{g.total}%</td>
+                <td className="p-2 whitespace-nowrap"><TotalCell grade={g} /></td>
                 {cols.map((c, i) => {
                   const part = g.parts.find((p) => p.id === c.item.id);
                   if (!part) return <td key={i} className="p-1 text-center text-zinc-700" title="Not in this student's assignment">·</td>;
                   if (c.id === '*') {
-                    const pct = part.id === 'learn' ? (part.done ? part.percent : null) : part.done ? part.percent : null;
+                    const pct = !part.started ? null : part.id === 'learn' ? Math.round((100 * part.done) / part.total) : part.percent;
                     return (
                       <td key={i} title={`${part.label}: ${part.detail}`} className={`p-1 text-center ${cellClass(pct)}`}>
                         {part.id === 'learn' ? `${part.done}/${part.total}` : pct !== null ? pct : '—'}
@@ -1423,7 +1469,7 @@ const ClassGrid: React.FC<{
       </table>
     </ScrollX>
       <p className="px-1 pt-1.5 text-[11px] font-mono text-zinc-400">
-        Cells are each student's best % on that level (— = not done yet, · = not assigned to them). Hover a heading for the level's
+        Cells are each student's best % on that level (— = not done yet, · = not assigned to them). The grade is on the work they did; "x/y done" shows how much that is. Hover a heading for the level's
         full name, or a cell for tries and time. ⚑ = worth a look: a high score with no finished run on record, or one faster than
         8 questions can really be played. Colours: 85%+ green, 60–84% yellow, under 60% red.
       </p>

@@ -1,5 +1,6 @@
 import { ChannelSettings, MasterSettings, MyMix, EqWizardScores, EqWizardMeta, EQ_LEVELS, LEARN_STEPS, emptyEqScores, emptyEqMeta } from '../types/audio';
 import { BUILTIN_SONGS } from '../audio/songs';
+import type { MatchRounds } from './matchMix';
 import { CHANNEL_DEFAULTS, makeDefaultChannels, makeDefaultMaster } from './mixDefaults';
 
 /**
@@ -13,6 +14,7 @@ export interface WorkSnapshot {
   whatChangedBest: number;
   whatChangedFinished: boolean;
   matchScores: Record<string, number>;
+  matchRounds: MatchRounds; // checked / finalized, so a reload can't buy a second check
   learnSteps: number[]; // Mixer Academy steps finished (1-based)
   eqScores: EqWizardScores;
   eqMeta: EqWizardMeta;
@@ -102,6 +104,10 @@ function cleanSnapshot(raw: unknown): WorkSnapshot | null {
   if (isObj(raw.matchScores)) {
     for (const [k, v] of Object.entries(raw.matchScores)) matchScores[k] = clampNum(v, 0, 100, 0);
   }
+  const matchRounds: MatchRounds = {};
+  if (isObj(raw.matchRounds)) {
+    for (const [k, v] of Object.entries(raw.matchRounds)) if (isObj(v)) matchRounds[k] = { check: clampNum(v.check, 0, 100, 0), final: v.final === true };
+  }
   // Saves from before steps were tracked only knew "all done"
   let learnSteps: number[] = [];
   if (Array.isArray(raw.learnSteps)) {
@@ -114,6 +120,7 @@ function cleanSnapshot(raw: unknown): WorkSnapshot | null {
     whatChangedBest: clampNum(raw.whatChangedBest, 0, 100, 0),
     whatChangedFinished: raw.whatChangedFinished === true,
     matchScores,
+    matchRounds,
     learnSteps,
     eqScores: cleanEqScores(raw.eqScores),
     eqMeta: cleanEqMeta(raw.eqMeta),
@@ -127,13 +134,16 @@ export function hasWork(s: WorkSnapshot): boolean {
   if (Object.keys(s.scenarios).length || Object.keys(s.matchScores).length) return true;
   if (s.whatChangedFinished || s.whatChangedBest > 0 || s.learnSteps.length > 0) return true;
   if (Object.values(s.eqScores).some(levels => levels.some(v => v >= 0))) return true;
-  if (s.myMix) {
-    if (s.myMix.explanation.trim()) return true;
-    const defaults = { channels: makeDefaultChannels(s.myMix.songId), master: makeDefaultMaster() };
-    if (JSON.stringify(s.myMix.channels) !== JSON.stringify(defaults.channels)) return true;
-    if (JSON.stringify(s.myMix.master) !== JSON.stringify(defaults.master)) return true;
-  }
-  return false;
+  return !!s.myMix && myMixHasWork(s.myMix);
+}
+
+/** False for a My Mix that was only opened: nothing written and every control still at its starting value. */
+export function myMixHasWork(m: MyMix): boolean {
+  if (m.explanation.trim()) return true;
+  const defaults = { channels: makeDefaultChannels(m.songId), master: makeDefaultMaster() };
+  return (
+    JSON.stringify(m.channels) !== JSON.stringify(defaults.channels) || JSON.stringify(m.master) !== JSON.stringify(defaults.master)
+  );
 }
 
 // ---------- Storage (every call is wrapped: storage can be blocked, full, or wiped) ----------
@@ -158,13 +168,5 @@ export function writeSaved(snapshot: WorkSnapshot): boolean {
     return true;
   } catch {
     return false;
-  }
-}
-
-export function clearSaved(): void {
-  try {
-    window.localStorage.removeItem(KEY);
-  } catch {
-    /* nothing to clear */
   }
 }

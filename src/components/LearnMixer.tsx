@@ -1,13 +1,15 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ChannelSettings, MasterSettings } from '../types/audio';
 import { audioEngine } from '../audio/audioEngine';
+import { useMeter } from '../utils/meterStore';
 import { Knob } from './Knob';
+import { MasterHeader, StereoMeters } from './LiveMeters';
 import { FxPanel } from './FxPanel';
 import { CompKnob } from './CompKnob';
-import { MeterLadder } from './MeterLadder';
 import { FaderScale } from './FaderScale';
 import { DigitalConsole } from './DigitalConsole';
 import { sliderPosToDb, dbToSliderPos } from '../utils/faderCurves';
+import { makeDefaultChannels, makeDefaultMaster } from '../utils/mixDefaults';
 import { CONSOLE_LOW_HZ, CONSOLE_HIGH_HZ, fmtCornerHz } from '../audio/eqCorners';
 
 interface LearnMixerProps {
@@ -15,16 +17,7 @@ interface LearnMixerProps {
   master: MasterSettings;
   onUpdateChannel: (index: number, settings: ChannelSettings) => void;
   onUpdateMaster: (settings: MasterSettings) => void;
-  meterLevels: {
-    channels: { level: number; clipped: boolean; hasSignal?: boolean; compGr?: number }[];
-    masterL: number;
-    masterR: number;
-    masterClipped: boolean;
-    aux1: number;
-    pflActive: boolean;
-  };
   onOpenFlow: (channelId: number, channelName: string) => void;
-  consoleView: 'analog' | 'digital';
   onToggleConsoleView: (view: 'analog' | 'digital') => void;
   isPlaying: boolean;
   onPlay: () => void;
@@ -38,6 +31,21 @@ interface LearnMixerProps {
   completedLearnSteps?: number[];
   onStepComplete?: (step: number) => void;
 }
+
+type Source = 'white_noise' | 'pink_noise' | 'song';
+/** The sound each step opens on: noise where hearing every frequency helps, drums everywhere else. */
+const stepSource = (step: number): Source => (step === 1 || step === 2 || step === 4 ? 'white_noise' : 'song');
+/** How much quieter the noise plays than its level in the channel. Its energy never lets up, so at the same meter
+ *  reading it measures 11 LU (white) and 8 LU (pink) louder than the drums. This brings both level with them. */
+const NOISE_TRIM_DB = { white_noise: -11, pink_noise: -8 };
+/** The "turn your volume down" note goes away once something has played this visit. */
+let hasPlayed = false;
+
+/** Each step starts on a clean channel, so nothing left on from the last step gets in the way. */
+const freshMaster = (step: number): MasterSettings => ({
+  ...makeDefaultMaster(),
+  ...(step === 5 ? { fxReturn: -60 } : {}) // so turning it up is what brings the effect in
+});
 
 // Generate pink or white noise buffer for frequency/filter learning
 function generateNoiseBuffer(ctx: AudioContext, type: 'white' | 'pink', duration: number = 4.0): AudioBuffer {
@@ -86,9 +94,7 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
   master,
   onUpdateChannel,
   onUpdateMaster,
-  meterLevels,
   onOpenFlow,
-  consoleView,
   onToggleConsoleView,
   isPlaying,
   onPlay,
@@ -104,23 +110,31 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
     for (let n = 1; n <= 11; n++) if (!completedLearnSteps.includes(n)) return n;
     return 11;
   });
-  const [activeAudioSource, setActiveAudioSource] = useState<'white_noise' | 'pink_noise' | 'song'>('white_noise');
+  const [activeAudioSource, setActiveAudioSource] = useState<Source>(() => stepSource(currentStep));
   const [completedSteps, setCompletedSteps] = useState<Record<number, boolean>>(() =>
     Object.fromEntries(completedLearnSteps.map((n) => [n, true]))
   );
   const [step9View, setStep9View] = useState<'analog' | 'digital'>('digital');
-  const [step9EqInteracted, setStep9EqInteracted] = useState<boolean>(false);
+  const [bandsMoved, setBandsMoved] = useState<string[]>([]); // step 10: LOW, MID and HIGH all have to move
+  const [showVolumeNote, setShowVolumeNote] = useState(!hasPlayed);
+  useEffect(() => {
+    if (isPlaying) hasPlayed = true;
+    // Stay up through the first few seconds, while the sound fades in and the volume comes up
+    if (!isPlaying || !showVolumeNote) return;
+    const t = window.setTimeout(() => setShowVolumeNote(false), 8000);
+    return () => window.clearTimeout(t);
+  }, [isPlaying, showVolumeNote]);
   const [compReachedSolid, setCompReachedSolid] = useState<boolean>(false);
 
   // Channel 1 is the dedicated Interactive Learning Strip
   const chIdx = 0;
   const ch = channels[chIdx] || channels[0];
-  const meter = meterLevels.channels[chIdx] || { level: 0, clipped: false };
-  const compGr = meter.compGr ?? 0;
+  const isClippingLive = useMeter((m) => m.channels[chIdx].clipped);
+  const compGr = useMeter((m) => Math.round(m.channels[chIdx].compGr * 2) / 2);
 
   // A step's TRY IT counts once its control has been moved since the step opened, even if
   // the student puts it back (switching LOW CUT on and off, panning back to center, ...).
-  const isClippingNow = meter.clipped || ch.gain >= 16;
+  const isClippingNow = isClippingLive || ch.gain >= 16;
   const stepStart = useRef<{ step: number; ch: ChannelSettings; master: MasterSettings } | null>(null);
   const [moved, setMoved] = useState<Record<number, boolean>>({});
   const [peakGain, setPeakGain] = useState<number | null>(null); // highest GAIN seen with PEAK on (step 1)
@@ -142,14 +156,24 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
         break;
       case 2: hit = ch.lowCut100Hz !== a.lowCut100Hz; break;
       case 4: hit = far(ch.eqHigh, a.eqHigh, 1.5) || far(ch.eqMid, a.eqMid, 1.5) || far(ch.eqLow, a.eqLow, 1.5) || ch.eqMidFreq !== a.eqMidFreq; break;
-      case 5: hit = far(ch.aux1Pre, a.aux1Pre, 3) || far(ch.fxPost, a.fxPost, 3) || far(master.fxReturn, start.master.fxReturn, 3); break;
+      case 5: hit = ch.fxPost > -40 && master.fxReturn > -40; break; // both up: the effect can be heard
       case 6: hit = far(ch.pan, a.pan, 0.15); break;
       case 7: hit = ch.soloPfl !== a.soloPfl || ch.mute !== a.mute; break;
       case 8: hit = far(ch.faderLevel, a.faderLevel, 2); break;
       case 9: hit = far(master.mainFader, start.master.mainFader, 1.5); break;
+      case 10: {
+        const now = [
+          far(ch.eqLow, a.eqLow, 1.5) && 'LOW',
+          (far(ch.eqMid, a.eqMid, 1.5) || Math.abs(Math.log2((ch.eqMidFreq || 2500) / (a.eqMidFreq || 2500))) > 0.25) && 'MID',
+          far(ch.eqHigh, a.eqHigh, 1.5) && 'HIGH'
+        ].filter((b): b is string => !!b && !bandsMoved.includes(b));
+        if (now.length) setBandsMoved((b) => [...b, ...now]);
+        hit = bandsMoved.length === 3;
+        break;
+      }
     }
     if (hit) setMoved((m) => ({ ...m, [currentStep]: true }));
-  }, [currentStep, ch, master, isClippingNow, peakGain, moved]);
+  }, [currentStep, ch, master, isClippingNow, peakGain, moved, bandsMoved]);
 
   // Step 3 unlocks once the compressor light has reached yellow (6 dB+ of gain reduction)
   useEffect(() => {
@@ -159,44 +183,52 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
   }, [currentStep, compGr, compReachedSolid]);
 
   // Load selected noise or song into Channel 1
-  const setNoiseSource = (type: 'white_noise' | 'pink_noise' | 'song') => {
+  const setNoiseSource = (type: Source) => {
     setActiveAudioSource(type);
     if (!audioEngine.ctx) audioEngine.init();
 
     if (type === 'white_noise' || type === 'pink_noise') {
       const buffer = generateNoiseBuffer(audioEngine.ctx!, type === 'white_noise' ? 'white' : 'pink');
-      audioEngine.loadCustomStem(0, buffer);
+      audioEngine.loadTestSignal(0, buffer, NOISE_TRIM_DB[type]);
     } else {
       audioEngine.loadSong(audioEngine.currentSongId);
     }
   };
 
-  // Ensure solo is cleared, test channel is unmuted, and low cut starts disengaged
+  // Channel 1 plays alone, on the sound this step uses (App hands Learn a zeroed console)
   useEffect(() => {
     audioEngine.setIsolatedChannel(0);
-    if (ch.mute || ch.lowCut100Hz) {
-      onUpdateChannel(chIdx, { ...ch, mute: false, lowCut100Hz: false });
-    }
-    // Auto-generate white noise on mount so student can immediately hear filters and EQ
-    if (activeAudioSource === 'white_noise' && audioEngine.ctx) {
-      const buffer = generateNoiseBuffer(audioEngine.ctx, 'white');
-      audioEngine.loadCustomStem(0, buffer);
-    }
+    if (activeAudioSource !== 'song') setNoiseSource(activeAudioSource);
+    if (currentStep === 5) onUpdateMaster(freshMaster(5));
     return () => {
       // Return to normal multitrack when unmounting
       audioEngine.setIsolatedChannel(null);
     };
   }, []);
 
-  // Steps that name a sound switch to it; the compressor from step 3 doesn't carry into later steps
+  // Every step opens on its own sound
   const prevStep = useRef(currentStep);
   useEffect(() => {
-    const want = ({ 3: 'song', 4: 'white_noise' } as const)[currentStep as 3 | 4];
-    if (want && want !== activeAudioSource) setNoiseSource(want);
-    if (prevStep.current === 3 && currentStep !== 3 && ch.comp > 0) onUpdateChannel(chIdx, { ...ch, comp: 0 });
+    // Step 7 needs the whole band: with only Channel 1 playing, SOLO would change nothing you can hear.
+    if (currentStep === 7) {
+      audioEngine.setIsolatedChannel(null);
+      setNoiseSource('song');
+    } else if (prevStep.current === 7) {
+      audioEngine.setIsolatedChannel(0);
+    }
+    const want = stepSource(currentStep);
+    if (currentStep !== 7 && want !== activeAudioSource) setNoiseSource(want);
     prevStep.current = currentStep;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [currentStep]);
+
+  const goToStep = (step: number) => {
+    if (step === currentStep) return;
+    onUpdateChannel(chIdx, makeDefaultChannels()[chIdx]);
+    onUpdateMaster(freshMaster(step));
+    setBandsMoved([]);
+    setCurrentStep(step);
+  };
 
   // Double tap resets a fader on touch screens (double-click does it with a mouse)
   const lastTouchTime = useRef(0);
@@ -258,7 +290,7 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
         return !!moved[9] || !!completedSteps[9];
       case 10:
         // Dragging/manipulating EQ controls on the digital board
-        return step9EqInteracted || !!completedSteps[10];
+        return !!moved[10] || !!completedSteps[10];
       case 11:
         // Signal flow viewed
         return !!completedSteps[11];
@@ -278,14 +310,14 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
     if (!isCurrentStepCompleted) return;
     markStepComplete(currentStep);
     if (currentStep < 11) {
-      setCurrentStep(currentStep + 1);
+      goToStep(currentStep + 1);
     } else if (currentStep === 11 && onGoToConsole) {
       onGoToConsole();
     }
   };
 
   const handlePrev = () => {
-    if (currentStep > 1) setCurrentStep(currentStep - 1);
+    if (currentStep > 1) goToStep(currentStep - 1);
   };
 
   // When a step opens on a wide screen, scroll its spotlighted part of the strip into view
@@ -323,7 +355,7 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
       title: 'Input Buttons',
       what: 'Under the gain knob are switches that get the signal ready before it gets shaped.',
       details: [
-        "+48V (phantom power) sends power up the mic cable. Condenser mics need it to work; dynamic mics like the SM58 don't.",
+        "+48V (phantom power) sends power up the mic cable. Condenser mics need it to work; dynamic mics, like most handheld vocal mics, don't.",
         'Hi-Z (channels 1-2) is for an electric guitar or bass plugged straight in.',
         'Ø INV (phase invert) flips the signal. It fixes two mics on one instrument canceling each other out.',
         '100Hz LOW CUT removes rumble and boom below about 100 Hz: stage thumps, handling noise, hum.'
@@ -366,7 +398,7 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
         "FX feeds the console's built-in effect (reverb, delay or chorus). It's post-fader: pull the fader down and the effect goes with it.",
         'FX RETURN, in the master section, sets how much of the effect comes back into the mix.'
       ],
-      task: "Turn up this channel's FX send, then turn up FX RETURN below. Try PLATE, HALL, DELAY and CHORUS.",
+      task: "Press PLAY and turn up this channel's FX send. Nothing changes yet, because FX RETURN, below, is all the way down. Turn it up until you hear the effect come back, then try PLATE, HALL, DELAY, and CHORUS.",
       tip: 'AUX (pre-fader) for monitors, FX (post-fader) for effects.'
     },
     {
@@ -384,7 +416,7 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
       title: 'Mute & Solo',
       what: 'Two buttons for quick checks.',
       details: ['MUTE silences the channel.', 'SOLO plays only the soloed channels. Solo two or more to hear how they fit together.'],
-      task: 'Press SOLO on Channel 1, then try MUTE.',
+      task: 'Press PLAY: for this step, the whole band is playing. Press SOLO on Channel 1 to hear only the drums, press it again to bring the band back, then try MUTE.',
       tip: "Mute mics that aren't being used so they don't pick up noise or start feeding back."
     },
     {
@@ -417,7 +449,7 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
         'Analog: a knob for every job on every channel. Quick to grab, but big.',
         "Digital: select a channel and all of its controls appear on one screen, with an EQ graph you can drag and a live display of the sound's frequencies."
       ],
-      task: 'On the digital console below, drag the LOW, MID and HIGH dots on the EQ graph.',
+      task: 'Press PLAY. On the digital console below, drag all three dots on the EQ graph: LOW, MID, and HIGH.',
       tip: "Digital consoles can save a whole show's settings and bring them back in seconds."
     },
     {
@@ -435,8 +467,7 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
 
   // Helper to render the exact Channel 1 Strip from the mixer console
   const renderChannel1Strip = () => {
-    const isGainHot = ch.gain >= 16;
-    const isClipping = meter.clipped || isGainHot;
+    const isClipping = isClippingNow;
 
     return (
       <div className="w-28 flex flex-col bg-gradient-to-b from-zinc-900 via-zinc-900 to-zinc-950 border border-zinc-800 rounded-lg p-1 gap-1 shadow-xl relative">
@@ -752,28 +783,7 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
     return (
       <div className="w-64 flex flex-col bg-gradient-to-b from-zinc-900 via-zinc-900 to-zinc-950 border-2 border-red-900/60 rounded-lg p-2 gap-2 shadow-2xl">
         {/* Master Header */}
-        <div className="flex items-center justify-between border-b border-zinc-800 pb-1">
-          <span className="text-xs font-mono font-bold text-red-500 uppercase tracking-wider">
-            MASTER SECTION
-          </span>
-          <div className="flex items-center gap-1.5">
-            <div
-              className={`px-1.5 py-1 rounded text-[8px] font-mono font-bold border transition-all ${
-                meterLevels.masterClipped
-                  ? 'bg-red-600 text-white border-red-400 shadow-[0_0_12px_rgba(239,68,68,0.9)] animate-pulse'
-                  : 'bg-zinc-900 text-zinc-600 border-zinc-800'
-              }`}
-              title={meterLevels.masterClipped ? 'MASTER PEAK / CLIPPING DETECTED' : 'Master Peak (Normal)'}
-            >
-              PEAK
-            </div>
-            {meterLevels.pflActive && (
-              <span className="text-[9px] font-mono font-bold bg-amber-500 text-zinc-950 px-1 py-0.5 rounded animate-pulse">
-                SOLO
-              </span>
-            )}
-          </div>
-        </div>
+        <MasterHeader />
 
         {/* Internal FX Engine Controls */}
         <div className="flex flex-col gap-1.5 bg-zinc-950/60 p-2 rounded border border-zinc-850">
@@ -824,24 +834,7 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
 
         {/* Master Stereo Meters */}
         <div className="flex flex-col bg-zinc-950 p-2 rounded border border-zinc-850 gap-1 flex-1 justify-center">
-          <span className="text-[9px] font-mono text-center text-zinc-400 font-bold">
-            STEREO VU METERS (L / R)
-          </span>
-          <div className="flex justify-center gap-4">
-            <MeterLadder
-              level={meterLevels.masterL}
-              clipped={meterLevels.masterClipped}
-              height={180}
-              width={12}
-              showLabels
-            />
-            <MeterLadder
-              level={meterLevels.masterR}
-              clipped={meterLevels.masterClipped}
-              height={180}
-              width={12}
-            />
-          </div>
+          <StereoMeters height={180} width={12} />
         </div>
 
         {/* Main Mix Master Fader */}
@@ -880,6 +873,11 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
   /** What Channel 1 plays: a test noise or Card Game's drums. */
   const sourcePicker = (
     <div className="w-full flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+      {showVolumeNote && (
+        <p className="w-full rounded-lg border border-amber-500/60 bg-amber-950/40 px-3 py-2 text-[13px] leading-snug text-amber-100">
+          <strong>Turn your volume down first.</strong> Press PLAY, then bring it up slowly until it's comfortable.
+        </p>
+      )}
       <span className="text-zinc-400 font-bold mr-0.5">CH 1 PLAYS:</span>
       {([
         ['white_noise', 'White noise'],
@@ -925,6 +923,11 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
       <div className={`rounded-r-lg border-l-2 px-3 py-2.5 ${done ? 'border-emerald-500 bg-emerald-950/30' : 'border-meter-400 bg-meter-500/10'}`}>
         <span className={`font-mono text-[11px] font-bold ${done ? 'text-emerald-300' : 'text-meter-300'}`}>{done ? '✓ DONE' : 'TRY IT'}</span>
         <p className="font-mono text-[13px] leading-relaxed text-zinc-100 mt-0.5">{currentStepData.task}</p>
+        {currentStep === 10 && !done && (
+          <p className="font-mono text-[13px] font-bold text-zinc-300 mt-1.5">
+            {['LOW', 'MID', 'HIGH'].map((b) => `${bandsMoved.includes(b) ? '✓' : '○'} ${b}`).join('   ')}
+          </p>
+        )}
       </div>
       <p className="font-mono text-xs leading-relaxed text-zinc-400">
         <span className="font-bold text-zinc-300">Tip: </span>
@@ -991,7 +994,7 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
           return (
             <button
               key={s.step}
-              onClick={() => setCurrentStep(s.step)}
+              onClick={() => goToStep(s.step)}
               className={`px-1 py-1.5 rounded-lg border text-center transition-colors ${
                 isCurrent ? 'bg-meter-500/15 border-meter-400' : 'bg-zinc-900 border-zinc-800 hover:border-zinc-600'
               }`}
@@ -1041,19 +1044,7 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
                     master={master}
                     selectedChannelIndex={0}
                     onSelectChannel={() => {}}
-                    meterLevels={meterLevels}
-                    onUpdateChannel={(idx, settings) => {
-                      if (
-                        settings.eqLow !== ch.eqLow ||
-                        settings.eqMid !== ch.eqMid ||
-                        settings.eqMidFreq !== ch.eqMidFreq ||
-                        settings.eqHigh !== ch.eqHigh
-                      ) {
-                        setStep9EqInteracted(true);
-                        markStepComplete(10);
-                      }
-                      onUpdateChannel(idx, settings);
-                    }}
+                    onUpdateChannel={onUpdateChannel}
                     onUpdateMaster={onUpdateMaster}
                     onOpenXRay={onOpenFlow}
                   />

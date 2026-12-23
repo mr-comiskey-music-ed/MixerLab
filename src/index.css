@@ -219,19 +219,3 @@ input[type=range].fader-master::-moz-range-thumb {
   border-color: #ef4444;
 }
 
-/* Subtle hardware panel styling */
-.console-panel {
-  background: radial-gradient(circle at 50% 0%, #27272a 0%, #18181b 100%);
-  border: 1px solid #27272a;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-.strip-panel {
-  background: linear-gradient(180deg, #202024 0%, #18181c 50%, #121215 100%);
-  border-right: 1px solid #2e2e36;
-  border-left: 1px solid #111114;
-}
-
-.knob-base {
-  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.7), 0 2px 4px -2px rgba(0, 0, 0, 0.7), inset 0 1px 1px rgba(255, 255, 255, 0.2);
-}

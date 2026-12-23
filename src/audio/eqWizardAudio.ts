@@ -52,7 +52,7 @@ class EqWizardPlayer {
 
   private get ctx(): AudioContext {
     if (!audioEngine.ctx) audioEngine.init();
-    if (audioEngine.ctx!.state === 'suspended') audioEngine.ctx!.resume();
+    audioEngine.wake();
     return audioEngine.ctx!;
   }
 
@@ -139,6 +139,7 @@ class EqWizardPlayer {
     });
     this.out.gain.setTargetAtTime(1, now, 0.05);
     this.isPlaying = true;
+    audioEngine.otherPlaying = true;
     this.onChange?.();
   }
 
@@ -190,11 +191,14 @@ class EqWizardPlayer {
       if (this.tone?.osc === osc) {
         this.tone = null;
         this.isPlaying = false;
+        audioEngine.otherPlaying = false;
+        audioEngine.restSoon();
         this.onChange?.();
       }
     };
     this.tone = { osc, gain };
     this.isPlaying = true;
+    audioEngine.otherPlaying = true;
     this.onChange?.();
   }
 
@@ -241,6 +245,8 @@ class EqWizardPlayer {
 
     if (this.isPlaying) {
       this.isPlaying = false;
+      audioEngine.otherPlaying = false;
+      audioEngine.restSoon();
       this.onChange?.();
     }
   }

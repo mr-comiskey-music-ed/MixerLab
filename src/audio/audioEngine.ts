@@ -1,4 +1,5 @@
 import { ChannelSettings, MasterSettings } from '../types/audio';
+import type { MeterLevels } from '../utils/meterStore';
 import { BUILTIN_SONGS, DEFAULT_SONG_ID } from './songs';
 import { GEQ_10, GEQ_31, GEQ_10_Q, GEQ_31_Q } from './eqBands';
 import { CONSOLE_LOW_HZ, CONSOLE_HIGH_HZ } from './eqCorners';
@@ -20,6 +21,7 @@ export interface ChannelNodes {
   aux1Send: GainNode;
   muteGain: GainNode;
   soloGain: GainNode;
+  testTrim: GainNode;
   panner: StereoPannerNode;
   channelFader: GainNode;
   postFadeTap: GainNode;
@@ -27,14 +29,13 @@ export interface ChannelNodes {
   postFaderOut: GainNode;
   analyser: AnalyserNode;
   rtaAnalyser: AnalyserNode;
-  pflAnalyser: AnalyserNode;
   peakAnalyser: AnalyserNode;
   sourceNode: AudioBufferSourceNode | null;
 }
 
 /**
  * One-knob compressor curve. A single 0-100 knob sets threshold and ratio
- * together, the way compact mixers (Mackie ProFX, Yamaha MG) do it. Turning the
+ * together, the way compact mixers do it. Turning the
  * knob up lowers the THRESHOLD and raises the RATIO, so more of the signal gets
  * squashed, and harder. Like real hardware, the threshold is fixed, so a quiet
  * channel (low GAIN) needs more knob before the light comes on.
@@ -99,12 +100,13 @@ export class AudioEngine {
   public masterAnalyserR: AnalyserNode | null = null;
   public masterSplitter: ChannelSplitterNode | null = null;
   public aux1MasterGain: GainNode | null = null;
-  public aux1Analyser: AnalyserNode | null = null;
   public phonesGain: GainNode | null = null;
 
   // Graphic EQ on the main mix: OFF / 10-band / 31-band paths, only one open at a time
   private geq10Filters: BiquadFilterNode[] = [];
   private geq31Filters: BiquadFilterNode[] = [];
+  private geqIn: GainNode | null = null;
+  private geqMode: 'off' | '10' | '31' = 'off';
   private geqOffGain: GainNode | null = null;
   private geq10Gain: GainNode | null = null;
   private geq31Gain: GainNode | null = null;
@@ -250,13 +252,41 @@ export class AudioEngine {
   public init() {
     if (this.ctx) return;
     const AudioContextClass = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-    this.ctx = new AudioContextClass();
+    // 'balanced': slightly bigger audio chunks than the default, so a busy Chromebook is less likely to crackle
+    this.ctx = new AudioContextClass({ latencyHint: 'balanced' });
 
     this.setupMasterNodes();
     this.setupFeedbackSimulator();
     this.setupChannels();
-    // Only the current song is loaded; other songs load when a student switches to them.
-    this.loadSong(this.currentSongId);
+  }
+
+  /** Load the current song if it isn't here or on its way. Called by the tabs that need one (the EQ Wizard has its own clips). */
+  public ensureSong() {
+    if (!this.cachedSongBuffers.has(this.currentSongId) && !this.pendingSongLoads.has(this.currentSongId)) {
+      this.loadSong(this.currentSongId, true);
+    }
+  }
+
+  // ---------- Resting ----------
+  // The sound engine keeps computing silence (and draining the battery) while nothing plays, so it is
+  // paused after a while and woken by the next sound.
+  private restTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Other players sharing this engine (the EQ Wizard) say when they start and stop. */
+  public otherPlaying = false;
+
+  public wake() {
+    if (this.restTimer) clearTimeout(this.restTimer);
+    this.restTimer = null;
+    if (this.ctx?.state === 'suspended') this.ctx.resume();
+  }
+
+  /** Nothing is playing now: rest once the reverb and echo tails are long gone. */
+  public restSoon() {
+    if (this.restTimer) clearTimeout(this.restTimer);
+    this.restTimer = setTimeout(() => {
+      this.restTimer = null;
+      if (!this.isPlaying && !this.otherPlaying && this.ctx?.state === 'running') this.ctx.suspend();
+    }, 20000);
   }
 
   private setupMasterNodes() {
@@ -278,6 +308,7 @@ export class AudioEngine {
     const geqIn = this.ctx.createGain();
     const geqOut = this.ctx.createGain();
     this.masterFader.connect(geqIn);
+    this.geqIn = geqIn;
     const buildChain = (freqs: number[], q: number) => {
       const filters = freqs.map((f) => {
         const bf = this.ctx!.createBiquadFilter();
@@ -287,8 +318,8 @@ export class AudioEngine {
         bf.gain.value = 0;
         return bf;
       });
-      filters.reduce<AudioNode>((prev, f) => { prev.connect(f); return f; }, geqIn);
-      return filters;
+      filters.reduce((prev, f) => { prev.connect(f); return f; });
+      return filters; // joined to the mix only while that EQ is on (see setGeqMode)
     };
     this.geq10Filters = buildChain(GEQ_10, GEQ_10_Q);
     this.geq31Filters = buildChain(GEQ_31, GEQ_31_Q);
@@ -316,10 +347,6 @@ export class AudioEngine {
     // Aux 1 Master Bus
     this.aux1MasterGain = this.ctx.createGain();
     this.aux1MasterGain.gain.value = 1.0;
-    this.aux1Analyser = this.ctx.createAnalyser();
-    this.aux1Analyser.fftSize = 128;
-    this.aux1Analyser.smoothingTimeConstant = 0.0;
-    this.aux1MasterGain.connect(this.aux1Analyser);
 
     // FX Master Return & Mute
     this.fxBusGain = this.ctx.createGain();
@@ -440,13 +467,13 @@ export class AudioEngine {
   }
 
   private makeDistortionCurve(amount: number = 10): Float32Array<ArrayBuffer> {
-    const n_samples = 256;
+    const n_samples = 257; // odd, so silence in is exactly silence out (an even count left a tiny constant offset on every channel)
     const buffer = new ArrayBuffer(n_samples * 4);
     const curve = new Float32Array(buffer);
     const deg = Math.PI / 180;
     const maxVal = ((3 + amount) * 20 * deg) / (Math.PI + amount);
     for (let i = 0; i < n_samples; ++i) {
-      const x = (i * 2) / n_samples - 1;
+      const x = (i * 2) / (n_samples - 1) - 1;
       // Soft saturation curve with hard clipping at high overdrive, normalized
       const raw = ((3 + amount) * x * 20 * deg) / (Math.PI + amount * Math.abs(x));
       curve[i] = raw / maxVal;
@@ -494,7 +521,7 @@ export class AudioEngine {
       const phaseGain = this.ctx.createGain();
       phaseGain.gain.value = 1.0;
 
-      // One-knob compressor (sits after the preamp/low cut, before the EQ — like the Mackie ProFX)
+      // One-knob compressor (sits after the preamp/low cut, before the EQ)
       const compressor = this.ctx.createDynamicsCompressor();
       const offCurve = compCurve(0);
       compressor.threshold.value = offCurve.threshold;
@@ -531,12 +558,6 @@ export class AudioEngine {
       const aux1Send = this.ctx.createGain();
       aux1Send.gain.value = 0.0; // Off by default (-inf)
 
-      // PFL Analyser (measures pre-fader signal)
-      const pflAnalyser = this.ctx.createAnalyser();
-      pflAnalyser.fftSize = 128;
-      pflAnalyser.smoothingTimeConstant = 0.0;
-      preFadeTap.connect(pflAnalyser);
-
       // Connect pre-fade Aux 1 to Aux 1 master
       preFadeTap.connect(aux1Send);
       if (this.aux1MasterGain) {
@@ -567,6 +588,9 @@ export class AudioEngine {
       if (this.fxBusGain) {
         fxSend.connect(this.fxBusGain);
       }
+
+      // Learn's test noise is turned down (and faded in) here, after PEAK and COMP have seen its full level
+      const testTrim = this.ctx.createGain();
 
       const postFaderOut = this.ctx.createGain();
       postFaderOut.gain.value = 1.0;
@@ -609,7 +633,8 @@ export class AudioEngine {
       // Main signal path: preFadeTap -> muteGain -> soloGain -> panner -> channelFader
       preFadeTap.connect(muteGain);
       muteGain.connect(soloGain);
-      soloGain.connect(panner);
+      soloGain.connect(testTrim);
+      testTrim.connect(panner);
       panner.connect(channelFader);
       channelFader.connect(postFadeTap);
 
@@ -638,6 +663,7 @@ export class AudioEngine {
         aux1Send,
         muteGain,
         soloGain,
+        testTrim,
         panner,
         channelFader,
         postFadeTap,
@@ -645,7 +671,6 @@ export class AudioEngine {
         postFaderOut,
         analyser,
         rtaAnalyser,
-        pflAnalyser,
         peakAnalyser,
         sourceNode: null
       });
@@ -759,10 +784,11 @@ export class AudioEngine {
     }
   }
 
-  /** Six silent stereo buffers, used while a song is still downloading. */
-  private silentStems(seconds: number): AudioBuffer[] {
+  /** Silence for all six channels while a song is still downloading: one short shared buffer, looped. */
+  private silentStems(): AudioBuffer[] {
     const sr = this.ctx!.sampleRate || 44100;
-    return Array.from({ length: 6 }, () => this.ctx!.createBuffer(2, Math.max(1, Math.floor(sr * seconds)), sr));
+    const quiet = this.ctx!.createBuffer(2, Math.floor(sr / 4), sr);
+    return Array.from({ length: 6 }, () => quiet);
   }
 
   /** Downloads and decodes a song's six stems (with their level trims). */
@@ -785,7 +811,7 @@ export class AudioEngine {
           song.stems.map((stem, i) => {
             if (!stem.url) {
               fractions[i] = 1;
-              return Promise.resolve(this.silentStems(8)[0]);
+              return Promise.resolve(this.silentStems()[0]);
             }
             return this.fetchAndDecodeAudio(stem.url, stem.gainFactor ?? 1, (f) => {
               fractions[i] = f;
@@ -810,10 +836,13 @@ export class AudioEngine {
   /** Stems loaded over the song (test noise, a student's own file) until the next song request. */
   private customStems = new Map<number, AudioBuffer>();
 
-  public async loadSong(songId: string): Promise<AudioBuffer[]> {
+  public async loadSong(songId: string, keepCustomStems = false): Promise<AudioBuffer[]> {
     if (!this.ctx) this.init();
     this.currentSongId = songId;
-    this.customStems.clear(); // a new song request drops any test signal (Learn reloads its own)
+    if (!keepCustomStems) {
+      this.customStems.clear();
+      this.testTrims.clear();
+    } // a new song request drops any test signal (Learn reloads its own)
     const wasPlaying = this.isPlaying;
     if (wasPlaying) {
       this.stop();
@@ -839,7 +868,7 @@ export class AudioEngine {
 
     // Silence while the song downloads
     this.loopDuration = song?.durationSec ?? 30;
-    this.stemBuffers = this.silentStems(this.loopDuration);
+    this.stemBuffers = this.silentStems().map((b, i) => this.customStems.get(i) ?? b);
     if (this.onDurationChange) {
       this.onDurationChange(this.loopDuration);
     }
@@ -871,8 +900,9 @@ export class AudioEngine {
     }
   }
 
-  public loadCustomStem(channelIndex: number, audioBuffer: AudioBuffer) {
+  public loadCustomStem(channelIndex: number, audioBuffer: AudioBuffer, isTestSignal = false) {
     if (channelIndex < 0 || channelIndex >= 6) return;
+    if (!isTestSignal) this.testTrims.delete(channelIndex);
     // Copy first so the cached song buffers stay untouched (Learn loads test noise here)
     this.stemBuffers = [...this.stemBuffers];
     this.stemBuffers[channelIndex] = audioBuffer;
@@ -886,6 +916,49 @@ export class AudioEngine {
     }
   }
 
+  // Trim for a loud test signal (Learn's noise), per channel. It fades in over 2 seconds every time it starts,
+  // so it never jumps out at a student wearing headphones.
+  private testTrims = new Map<number, number>();
+  private static readonly TEST_FADE_SEC = 2;
+
+  /** Load test noise that plays `trimDb` quieter than its own level, after the channel's PEAK light and compressor. */
+  public loadTestSignal(channelIndex: number, buffer: AudioBuffer, trimDb: number) {
+    this.testTrims.set(channelIndex, Math.pow(10, trimDb / 20));
+    this.loadCustomStem(channelIndex, buffer, true);
+  }
+
+  private startTestFades() {
+    const now = this.ctx!.currentTime;
+    this.channels.forEach((ch, i) => {
+      const g = ch.testTrim.gain;
+      const trim = this.testTrims.get(i);
+      g.cancelScheduledValues(now);
+      if (trim === undefined) {
+        g.setValueAtTime(1, now);
+        return;
+      }
+      g.setValueAtTime(0, now);
+      g.linearRampToValueAtTime(trim / 4, now + AudioEngine.TEST_FADE_SEC / 2);
+      g.linearRampToValueAtTime(trim, now + AudioEngine.TEST_FADE_SEC);
+    });
+  }
+
+  /** Fetch a song's files into the browser's cache without decoding them, so opening it later is quick. */
+  private prefetched = new Set<string>();
+  public async prefetchSong(songId: string) {
+    if (this.prefetched.has(songId) || this.cachedSongBuffers.has(songId) || this.pendingSongLoads.has(songId)) return;
+    this.prefetched.add(songId);
+    for (const stem of BUILTIN_SONGS.find((s) => s.id === songId)?.stems ?? []) {
+      if (!stem.url) continue;
+      try {
+        await (await fetch(encodeURI(stem.url), { priority: 'low' } as RequestInit)).arrayBuffer();
+      } catch {
+        this.prefetched.delete(songId);
+        return; // no harm done: the song downloads when it's opened
+      }
+    }
+  }
+
   public async decodeAudioFile(file: File): Promise<AudioBuffer> {
     if (!this.ctx) this.init();
     const arrayBuffer = await file.arrayBuffer();
@@ -894,9 +967,7 @@ export class AudioEngine {
 
   public play(offsetSec: number = 0) {
     if (!this.ctx) this.init();
-    if (this.ctx?.state === 'suspended') {
-      this.ctx.resume();
-    }
+    this.wake();
 
     this.stopSources();
 
@@ -905,6 +976,7 @@ export class AudioEngine {
     this.isPlaying = true;
     this.refreshScreech();
     this.updateSoloState();
+    this.startTestFades();
 
     for (let i = 0; i < 6; i++) {
       if (this.isolatedChannel !== null && i !== this.isolatedChannel) {
@@ -931,6 +1003,7 @@ export class AudioEngine {
     this.pauseOffset = this.getCurrentTime();
     this.stopSources();
     this.isPlaying = false;
+    this.restSoon();
     this.refreshScreech();
   }
 
@@ -938,6 +1011,7 @@ export class AudioEngine {
     this.stopSources();
     this.pauseOffset = 0;
     this.isPlaying = false;
+    this.restSoon();
     this.refreshScreech();
   }
 
@@ -1063,6 +1137,26 @@ export class AudioEngine {
 
   }
 
+  /** Only the graphic EQ in use is joined to the mix: 41 idle filters cost about a fifth of the audio work. */
+  private setGeqMode(mode: 'off' | '10' | '31') {
+    if (!this.ctx || !this.geqIn || mode === this.geqMode) return;
+    const chains = { '10': this.geq10Filters, '31': this.geq31Filters };
+    const before = this.geqMode;
+    this.geqMode = mode;
+    if (mode !== 'off') this.geqIn.connect(chains[mode][0]);
+    const now = this.ctx.currentTime;
+    this.geqOffGain?.gain.setTargetAtTime(mode === 'off' ? 1 : 0, now, 0.02);
+    this.geq10Gain?.gain.setTargetAtTime(mode === '10' ? 1 : 0, now, 0.02);
+    this.geq31Gain?.gain.setTargetAtTime(mode === '31' ? 1 : 0, now, 0.02);
+    if (before !== 'off') {
+      setTimeout(() => {
+        if (this.geqMode !== before) {
+          try { this.geqIn?.disconnect(chains[before][0]); } catch { /* already apart */ }
+        }
+      }, 300);
+    }
+  }
+
   public updateMaster(m: MasterSettings) {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
@@ -1086,11 +1180,9 @@ export class AudioEngine {
 
     // Graphic EQ on the main mix
     const mode = m.geqMode || 'off';
-    this.geqOffGain?.gain.setTargetAtTime(mode === 'off' ? 1 : 0, now, 0.02);
-    this.geq10Gain?.gain.setTargetAtTime(mode === '10' ? 1 : 0, now, 0.02);
-    this.geq31Gain?.gain.setTargetAtTime(mode === '31' ? 1 : 0, now, 0.02);
-    this.geq10Filters.forEach((f, i) => f.gain.setTargetAtTime(m.geq10?.[i] ?? 0, now, 0.02));
-    this.geq31Filters.forEach((f, i) => f.gain.setTargetAtTime(m.geq31?.[i] ?? 0, now, 0.02));
+    this.setGeqMode(mode);
+    if (mode === '10') this.geq10Filters.forEach((f, i) => f.gain.setTargetAtTime(m.geq10?.[i] ?? 0, now, 0.02));
+    if (mode === '31') this.geq31Filters.forEach((f, i) => f.gain.setTargetAtTime(m.geq31?.[i] ?? 0, now, 0.02));
 
     // Reverb length (plate & hall decay knob)
     this.setReverbDecay(m.fxDecay ?? 50);
@@ -1342,25 +1434,20 @@ export class AudioEngine {
   }
 
   // Real-time peak meter & 1.5s clip-hold extraction
-  public getMeterLevels(activePflIndex: number | null): {
-    channels: { level: number; clipped: boolean; hasSignal: boolean; compGr: number }[];
-    masterL: number;
-    masterR: number;
-    masterClipped: boolean;
-    aux1: number;
-    pflActive: boolean;
-  } {
+  private readonly meterBuf = new Uint8Array(128);
+  private peakOf(a: AnalyserNode): number {
+    a.getByteTimeDomainData(this.meterBuf);
+    let peak = 0;
+    for (const v of this.meterBuf) peak = Math.max(peak, Math.abs(v - 128) / 128);
+    return peak;
+  }
+
+  public getMeterLevels(pflActive: boolean): MeterLevels {
     const now = performance.now();
 
     const channelMeters = this.channels.map((ch, idx) => {
       // Measure pre-fader input gain level via peakAnalyser for clip detection
-      const preData = new Uint8Array(ch.peakAnalyser.fftSize);
-      ch.peakAnalyser.getByteTimeDomainData(preData);
-      let prePeak = 0;
-      for (let i = 0; i < preData.length; i++) {
-        const val = Math.abs(preData[i] - 128) / 128;
-        if (val > prePeak) prePeak = val;
-      }
+      const prePeak = this.peakOf(ch.peakAnalyser);
 
       // Check clip: triggers when pre-fader peak exceeds ~0.88 or preamp gain is driven hot (gain linear >= 5.0 with signal)
       if (prePeak >= 0.88 || (ch.preampGain.gain.value >= 5.0 && prePeak > 0.02)) {
@@ -1372,13 +1459,7 @@ export class AudioEngine {
       const hasSignal = prePeak >= 0.063 || this.isPlaying;
 
       // Measure post-fader level for meter display
-      const postData = new Uint8Array(ch.analyser.fftSize);
-      ch.analyser.getByteTimeDomainData(postData);
-      let postPeak = 0;
-      for (let i = 0; i < postData.length; i++) {
-        const val = Math.abs(postData[i] - 128) / 128;
-        if (val > postPeak) postPeak = val;
-      }
+      const postPeak = this.peakOf(ch.analyser);
 
       const effectiveSignal = hasSignal || postPeak >= 0.063;
 
@@ -1409,20 +1490,8 @@ export class AudioEngine {
     let mR = 0;
 
     if (this.masterAnalyserL && this.masterAnalyserR) {
-      const dataL = new Uint8Array(this.masterAnalyserL.fftSize);
-      this.masterAnalyserL.getByteTimeDomainData(dataL);
-      for (let i = 0; i < dataL.length; i++) {
-        const val = Math.abs(dataL[i] - 128) / 128;
-        if (val > mL) mL = val;
-      }
-      const dataR = new Uint8Array(this.masterAnalyserR.fftSize);
-      this.masterAnalyserR.getByteTimeDomainData(dataR);
-      for (let i = 0; i < dataR.length; i++) {
-        const val = Math.abs(dataR[i] - 128) / 128;
-        if (val > mR) mR = val;
-      }
-      mL = Math.min(mL * 1.3, 1.0);
-      mR = Math.min(mR * 1.3, 1.0);
+      mL = Math.min(this.peakOf(this.masterAnalyserL) * 1.3, 1.0);
+      mR = Math.min(this.peakOf(this.masterAnalyserR) * 1.3, 1.0);
     }
 
     if (mL > 0.96 || mR > 0.96) {
@@ -1430,25 +1499,12 @@ export class AudioEngine {
     }
     const masterClipped = now < this.masterClipTime;
 
-    // Aux 1 Meter
-    let aux1 = 0;
-    if (this.aux1Analyser) {
-      const auxData = new Uint8Array(this.aux1Analyser.frequencyBinCount);
-      this.aux1Analyser.getByteTimeDomainData(auxData);
-      for (let i = 0; i < auxData.length; i++) {
-        const val = Math.abs(auxData[i] - 128) / 128;
-        if (val > aux1) aux1 = val;
-      }
-      aux1 = Math.min(aux1 * 1.3, 1.0);
-    }
-
     return {
       channels: channelMeters,
       masterL: mL,
       masterR: mR,
       masterClipped,
-      aux1,
-      pflActive: activePflIndex !== null
+      pflActive
     };
   }
 

@@ -1,24 +1,14 @@
 import React, { useRef, useState } from 'react';
 import { ChannelSettings, MasterSettings } from '../types/audio';
-import { audioEngine } from '../audio/audioEngine';
 import { Knob } from './Knob';
+import { ClipDot, SigPeakLights, LiveCompKnob, MasterHeader, StereoMeters } from './LiveMeters';
 import { FxPanel } from './FxPanel';
-import { CompKnob } from './CompKnob';
-import { MeterLadder } from './MeterLadder';
 import { FaderScale } from './FaderScale';
 import { sliderPosToDb, dbToSliderPos } from '../utils/faderCurves';
 
 interface AnalogConsoleProps {
   channels: ChannelSettings[];
   master: MasterSettings;
-  meterLevels: {
-    channels: { level: number; clipped: boolean; hasSignal?: boolean; compGr?: number }[];
-    masterL: number;
-    masterR: number;
-    masterClipped: boolean;
-    aux1: number;
-    pflActive: boolean;
-  };
   onUpdateChannel: (index: number, settings: ChannelSettings) => void;
   onUpdateMaster: (settings: MasterSettings) => void;
   onLoadCustomStem: (channelIndex: number, file: File) => void;
@@ -30,7 +20,6 @@ interface AnalogConsoleProps {
 export const AnalogConsole: React.FC<AnalogConsoleProps> = ({
   channels,
   master,
-  meterLevels,
   onUpdateChannel,
   onUpdateMaster,
   onLoadCustomStem,
@@ -77,8 +66,6 @@ export const AnalogConsole: React.FC<AnalogConsoleProps> = ({
       <div className="inline-flex bg-zinc-950 p-2 rounded-2xl border border-zinc-800 shadow-2xl gap-1">
         {/* CHANNELS 1 to 6 (Scaled to horizontally fit tablet landscape) */}
         {channels.map((ch, idx) => {
-          const meter = meterLevels.channels[idx] || { level: 0, clipped: false };
-
           return (
             <div
               key={ch.id}
@@ -91,12 +78,7 @@ export const AnalogConsole: React.FC<AnalogConsoleProps> = ({
                     <span className="text-[10px] font-mono text-meter-400 font-bold">
                       Ch {ch.id}
                     </span>
-                    <div
-                      className={`w-2 h-2 rounded-full ${
-                        meter.clipped ? 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.9)] animate-ping' : 'bg-zinc-800'
-                      }`}
-                      title={meter.clipped ? 'PEAK / CLIPPING' : 'Normal'}
-                    />
+                    <ClipDot channel={idx} />
                   </div>
                   <span className="order-last w-full text-[11px] font-semibold text-zinc-100 truncate" title={ch.name}>
                     {ch.name}
@@ -134,28 +116,7 @@ export const AnalogConsole: React.FC<AnalogConsoleProps> = ({
                     formatValue={(v) => (v <= -59 ? '-∞ dB' : `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`)}
                     onChange={(v) => handleChannelField(idx, 'gain', v)}
                   />
-                  <div className="flex flex-col gap-1 items-center justify-center">
-                    <div
-                      className={`px-1 py-0.5 rounded text-[6.5px] font-mono font-bold border transition-all ${
-                        meter.hasSignal
-                          ? 'bg-emerald-500 text-zinc-950 border-emerald-300 shadow-[0_0_8px_rgba(16,185,129,0.8)]'
-                          : 'bg-zinc-900 text-zinc-600 border-zinc-800'
-                      }`}
-                      title={meter.hasSignal ? 'Signal Active (-24dB or higher)' : 'No Signal'}
-                    >
-                      SIG
-                    </div>
-                    <div
-                      className={`px-1 py-0.5 rounded text-[6.5px] font-mono font-bold border transition-all ${
-                        meter.clipped
-                          ? 'bg-red-600 text-white border-red-400 shadow-[0_0_8px_rgba(239,68,68,0.9)] animate-pulse'
-                          : 'bg-zinc-900 text-zinc-600 border-zinc-800'
-                      }`}
-                      title={meter.clipped ? 'PEAK / CLIPPING DETECTED' : 'Peak Indicator (Normal)'}
-                    >
-                      PEAK
-                    </div>
-                  </div>
+                  <SigPeakLights channel={idx} />
                 </div>
 
                 {/* Input Switches */}
@@ -208,10 +169,10 @@ export const AnalogConsole: React.FC<AnalogConsoleProps> = ({
                 </div>
 
                 {/* One-knob Compressor (sits below the +48V / Hi-Z / low-cut switches) */}
-                <CompKnob
+                <LiveCompKnob
                   centerLabel
                   value={ch.comp ?? 0}
-                  gainReductionDb={meter.compGr ?? 0}
+                  channel={idx}
                   onChange={(v) => handleChannelField(idx, 'comp', v)}
                 />
               </div>
@@ -417,28 +378,7 @@ export const AnalogConsole: React.FC<AnalogConsoleProps> = ({
         {/* MASTER SECTION */}
         <div className="w-56 flex flex-col bg-gradient-to-b from-zinc-900 via-zinc-900 to-zinc-950 border-2 border-red-900/60 rounded-lg p-2 gap-2 shadow-2xl">
           {/* Master Header */}
-          <div className="flex items-center justify-between border-b border-zinc-800 pb-1">
-            <span className="text-xs font-mono font-bold text-red-500 uppercase tracking-wider">
-              MASTER SECTION
-            </span>
-            <div className="flex items-center gap-1.5">
-              <div
-                className={`px-1.5 py-1 rounded text-[8px] font-mono font-bold border transition-all ${
-                  meterLevels.masterClipped
-                    ? 'bg-red-600 text-white border-red-400 shadow-[0_0_12px_rgba(239,68,68,0.9)] animate-pulse'
-                    : 'bg-zinc-900 text-zinc-600 border-zinc-800'
-                }`}
-                title={meterLevels.masterClipped ? 'MASTER PEAK / CLIPPING DETECTED' : 'Master Peak (Normal)'}
-              >
-                PEAK
-              </div>
-              {meterLevels.pflActive && (
-                <span className="text-[9px] font-mono font-bold bg-amber-500 text-zinc-950 px-1 py-0.5 rounded animate-pulse">
-                  SOLO
-                </span>
-              )}
-            </div>
-          </div>
+          <MasterHeader />
 
           {/* Internal FX Engine Controls (Top) */}
           <div className="flex flex-col gap-1.5 bg-zinc-950/60 p-2 rounded border border-zinc-850">
@@ -489,24 +429,7 @@ export const AnalogConsole: React.FC<AnalogConsoleProps> = ({
 
           {/* Master Stereo Meters (Taller & Expanded) */}
           <div className="flex flex-col bg-zinc-950 p-2 rounded border border-zinc-850 gap-1 flex-1 justify-center">
-            <span className="text-[9px] font-mono text-center text-zinc-400 font-bold">
-              STEREO VU METERS (L / R)
-            </span>
-            <div className="flex justify-center gap-4">
-              <MeterLadder
-                level={meterLevels.masterL}
-                clipped={meterLevels.masterClipped}
-                height={220}
-                width={14}
-                showLabels
-              />
-              <MeterLadder
-                level={meterLevels.masterR}
-                clipped={meterLevels.masterClipped}
-                height={220}
-                width={14}
-              />
-            </div>
+            <StereoMeters height={220} width={14} />
           </div>
 
           {/* Main Mix Master Fader with Fully Expanded X-Ray Box Inside */}
@@ -564,7 +487,7 @@ export const AnalogConsole: React.FC<AnalogConsoleProps> = ({
                 </div>
                 <div className="flex items-center justify-between text-[8px] font-mono bg-zinc-950 px-1.5 py-0.5 rounded border border-zinc-800">
                   <span className="text-zinc-400">6. Pan</span>
-                  <span className="text-yellow-400 font-bold">{recentCh.pan === 0 ? 'Center' : recentCh.pan < 0 ? `L${Math.round(-recentCh.pan*100)}` : `R${Math.round(recentCh.pan*100)}`}</span>
+                  <span className="text-yellow-400 font-bold">{recentCh.pan === 0 ? 'Center' : recentCh.pan < 0 ? `L${Math.round(-recentCh.pan*64)}` : `R${Math.round(recentCh.pan*64)}`}</span>
                 </div>
                 <div className="flex items-center justify-between text-[8px] font-mono bg-zinc-950 px-1.5 py-0.5 rounded border border-zinc-800">
                   <span className="text-zinc-400">7. Mute</span>

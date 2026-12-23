@@ -27,7 +27,7 @@ export function workSummary(parts: GradePart[], opts: { whatChangedBest: number;
         break;
       }
       case 'whatchanged':
-        if (opts.whatChangedBest > 0) out.push(`What Changed?: your best run heard ${opts.whatChangedBest} of 8 changes.`);
+        if (p.started) out.push(`What Changed?: your best run heard ${opts.whatChangedBest} of 8 changes.`);
         break;
       case 'match': {
         if (!tried.length) break;

@@ -1,11 +1,10 @@
 import React, { useRef, useEffect, useState, useCallback } from 'react';
 import { ChannelSettings, MasterSettings } from '../types/audio';
 import { audioEngine } from '../audio/audioEngine';
-import { MeterLadder } from './MeterLadder';
 import { FaderScale } from './FaderScale';
 import { Knob } from './Knob';
+import { ClipDot, SigPeakLights, LiveCompKnob, MasterHeader, StereoMeters } from './LiveMeters';
 import { FxPanel } from './FxPanel';
-import { CompKnob } from './CompKnob';
 import { sliderPosToDb, dbToSliderPos } from '../utils/faderCurves';
 import { CONSOLE_LOW_HZ, CONSOLE_HIGH_HZ } from '../audio/eqCorners';
 
@@ -14,14 +13,6 @@ interface DigitalConsoleProps {
   master: MasterSettings;
   selectedChannelIndex: number;
   onSelectChannel: (idx: number) => void;
-  meterLevels: {
-    channels: { level: number; clipped: boolean; hasSignal?: boolean; compGr?: number }[];
-    masterL: number;
-    masterR: number;
-    masterClipped: boolean;
-    aux1: number;
-    pflActive: boolean;
-  };
   onUpdateChannel: (index: number, settings: ChannelSettings) => void;
   onUpdateMaster: (settings: MasterSettings) => void;
   onOpenXRay: (channelId: number, channelName: string) => void;
@@ -34,7 +25,6 @@ export const DigitalConsole: React.FC<DigitalConsoleProps> = ({
   master,
   selectedChannelIndex,
   onSelectChannel,
-  meterLevels,
   onUpdateChannel,
   onUpdateMaster,
   onOpenXRay,
@@ -124,7 +114,10 @@ export const DigitalConsole: React.FC<DigitalConsoleProps> = ({
 
     const rtaData = new Uint8Array(1024);
 
+    let frame = 0;
     const render = () => {
+      animId = requestAnimationFrame(render);
+      if (frame++ % 2) return; // 30 pictures a second is smooth, and half the work
       // Match the canvas to its on-screen size and pixel density so it stays sharp
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
@@ -280,7 +273,6 @@ export const DigitalConsole: React.FC<DigitalConsoleProps> = ({
         lowNodeX,
         lowNodeY,
         '#06b6d4',
-        'LOW',
         `${CONSOLE_LOW_HZ}Hz · ${eqLow > 0 ? '+' : ''}${eqLow.toFixed(1)}dB`,
         currentHover === 'low',
         currentActive === 'low',
@@ -297,7 +289,6 @@ export const DigitalConsole: React.FC<DigitalConsoleProps> = ({
         midNodeX,
         midNodeY,
         '#14b8a6',
-        'MID',
         `${midFreqTag} · ${eqMid > 0 ? '+' : ''}${eqMid.toFixed(1)}dB`,
         currentHover === 'mid',
         currentActive === 'mid',
@@ -312,14 +303,12 @@ export const DigitalConsole: React.FC<DigitalConsoleProps> = ({
         highNodeX,
         highNodeY,
         '#38bdf8',
-        'HIGH',
         `${CONSOLE_HIGH_HZ / 1000}k · ${eqHigh > 0 ? '+' : ''}${eqHigh.toFixed(1)}dB`,
         currentHover === 'high',
         currentActive === 'high',
         false
       );
 
-      animId = requestAnimationFrame(render);
     };
 
     render();
@@ -331,7 +320,6 @@ export const DigitalConsole: React.FC<DigitalConsoleProps> = ({
     x: number,
     y: number,
     color: string,
-    label: string,
     badgeText: string,
     isHovered: boolean,
     isActive: boolean,
@@ -683,28 +671,7 @@ export const DigitalConsole: React.FC<DigitalConsoleProps> = ({
                         formatValue={(v) => (v <= -59 ? '-∞ dB' : `${v > 0 ? '+' : ''}${v.toFixed(1)} dB`)}
                         onChange={(v) => updateSelectedField('gain', v)}
                       />
-                      <div className="flex flex-col gap-1 items-center justify-center">
-                        <div
-                          className={`px-1 py-0.5 rounded text-[6.5px] font-mono font-bold border transition-all ${
-                            meterLevels.channels[selectedChannelIndex]?.hasSignal
-                              ? 'bg-emerald-500 text-zinc-950 border-emerald-300 shadow-[0_0_8px_rgba(16,185,129,0.8)]'
-                              : 'bg-zinc-900 text-zinc-600 border-zinc-800'
-                          }`}
-                          title={meterLevels.channels[selectedChannelIndex]?.hasSignal ? 'Signal Active (-24dB or higher)' : 'No Signal'}
-                        >
-                          SIG
-                        </div>
-                        <div
-                          className={`px-1 py-0.5 rounded text-[6.5px] font-mono font-bold border transition-all ${
-                            meterLevels.channels[selectedChannelIndex]?.clipped
-                              ? 'bg-red-600 text-white border-red-400 shadow-[0_0_8px_rgba(239,68,68,0.9)] animate-pulse'
-                              : 'bg-zinc-900 text-zinc-600 border-zinc-800'
-                          }`}
-                          title={meterLevels.channels[selectedChannelIndex]?.clipped ? 'PEAK / CLIPPING DETECTED' : 'Peak Indicator (Normal)'}
-                        >
-                          PEAK
-                        </div>
-                      </div>
+                      <SigPeakLights channel={selectedChannelIndex} />
                     </div>
                   </div>
 
@@ -714,10 +681,10 @@ export const DigitalConsole: React.FC<DigitalConsoleProps> = ({
                     className={`w-full flex flex-col items-center bg-zinc-900/50 p-1.5 rounded border border-zinc-850 cursor-pointer${matchMode ? ' opacity-25 grayscale pointer-events-none' : ''}`}
                     title="Double-click to turn the compressor off"
                   >
-                    <CompKnob
+                    <LiveCompKnob
                       label="COMP"
                       value={selectedCh.comp ?? 0}
-                      gainReductionDb={meterLevels.channels[selectedChannelIndex]?.compGr ?? 0}
+                      channel={selectedChannelIndex}
                       onChange={(v) => updateSelectedField('comp', v)}
                     />
                   </div>
@@ -952,7 +919,6 @@ export const DigitalConsole: React.FC<DigitalConsoleProps> = ({
           <div className="bg-zinc-900/60 p-2.5 rounded-xl border border-zinc-800 flex items-center justify-between gap-1.5 overflow-x-auto">
             {channels.map((ch, idx) => {
               const isSelected = idx === selectedChannelIndex;
-              const meter = meterLevels.channels[idx] || { level: 0, clipped: false };
 
               return (
                 <div
@@ -967,12 +933,7 @@ export const DigitalConsole: React.FC<DigitalConsoleProps> = ({
                   <div className="w-full flex items-center justify-between gap-0.5 mb-1 bg-zinc-950 px-1 py-0.5 rounded border border-zinc-800">
                     <div className="flex items-center gap-1 whitespace-nowrap">
                       <span className="text-[10px] font-mono text-meter-400 font-bold whitespace-nowrap">Ch {ch.id}</span>
-                      <div
-                        className={`w-2 h-2 rounded-full flex-shrink-0 ${
-                          meter.clipped ? 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.9)] animate-ping' : 'bg-zinc-800'
-                        }`}
-                        title={meter.clipped ? 'PEAK / CLIPPING' : 'Normal'}
-                      />
+                      <ClipDot channel={idx} />
                     </div>
                     <button
                       onClick={() => onSelectChannel(idx)}
@@ -1075,28 +1036,7 @@ export const DigitalConsole: React.FC<DigitalConsoleProps> = ({
         {/* RIGHT COLUMN: MASTER SECTION (HEIGHT-BALANCED & WITHOUT X-RAY) */}
         <div className="w-full lg:w-56 min-[980px]:w-56 flex-shrink-0 flex flex-col justify-between bg-gradient-to-b from-zinc-900 via-zinc-900 to-zinc-950 border-2 border-red-900/60 rounded-xl p-2.5 gap-2 shadow-2xl">
           {/* Master Header */}
-          <div className="flex items-center justify-between border-b border-zinc-800 pb-1">
-            <span className="text-xs font-mono font-bold text-red-500 uppercase tracking-wider">
-              MASTER SECTION
-            </span>
-            <div className="flex items-center gap-1.5">
-              <div
-                className={`px-1.5 py-0.5 rounded text-[8px] font-mono font-bold border transition-all ${
-                  meterLevels.masterClipped
-                    ? 'bg-red-600 text-white border-red-400 shadow-[0_0_12px_rgba(239,68,68,0.9)] animate-pulse'
-                    : 'bg-zinc-900 text-zinc-600 border-zinc-800'
-                }`}
-                title={meterLevels.masterClipped ? 'MASTER PEAK / CLIPPING DETECTED' : 'Master Peak (Normal)'}
-              >
-                PEAK
-              </div>
-              {meterLevels.pflActive && (
-                <span className="text-[9px] font-mono font-bold bg-amber-500 text-zinc-950 px-1 py-0.5 rounded animate-pulse">
-                  SOLO
-                </span>
-              )}
-            </div>
-          </div>
+          <MasterHeader />
 
           {/* Internal FX Multi-Processor Controls */}
           <div className="flex flex-col gap-1.5 bg-zinc-950/70 p-2 rounded-lg border border-zinc-850">
@@ -1162,24 +1102,7 @@ export const DigitalConsole: React.FC<DigitalConsoleProps> = ({
 
           {/* Master Stereo Meters */}
           <div className="flex flex-col bg-zinc-950 p-2 rounded-lg border border-zinc-850 gap-1 justify-center">
-            <span className="text-[9px] font-mono text-center text-zinc-400 font-bold">
-              STEREO VU METERS (L / R)
-            </span>
-            <div className="flex justify-center gap-3">
-              <MeterLadder
-                level={meterLevels.masterL}
-                clipped={meterLevels.masterClipped}
-                height={100}
-                width={12}
-                showLabels
-              />
-              <MeterLadder
-                level={meterLevels.masterR}
-                clipped={meterLevels.masterClipped}
-                height={100}
-                width={12}
-              />
-            </div>
+            <StereoMeters height={100} width={12} />
           </div>
 
           {/* Main Mix Master Fader */}

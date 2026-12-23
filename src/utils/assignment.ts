@@ -1,8 +1,9 @@
 import { ChallengeTabId, EqSectionId, EQ_LEVELS, LEARN_STEPS, MyMix, StudentSubmission } from '../types/audio';
-import { SCENARIOS } from '../components/ScenarioChallenges';
-import { REFERENCE_PROFILES } from '../components/MatchTheMix';
-import { WHAT_CHANGED_QUESTIONS } from '../components/WhatChanged';
+import { SCENARIOS } from './scenarios';
+import { REFERENCE_PROFILES, isMatchDone, matchGradePct } from './matchMix';
+import { WHAT_CHANGED_QUESTIONS, whatChangedPct } from './whatChanged';
 import { MY_MIX_MIN_WORDS } from '../components/MyMix';
+import { summarizeMixChanges } from './mixChanges';
 import { FREQ_ID_LEVELS, FREQ_BAND_LEVELS, FREQ_TWEAK_LEVELS } from '../components/eqwizard/levels';
 
 /**
@@ -171,6 +172,7 @@ export interface GradePart {
   detail: string;
   levels: LevelResult[]; // empty for items that aren't split into levels
   done: number;          // levels done
+  started: boolean;      // anything done at all (a part not started yet has no score, and isn't in the total)
   total: number;         // levels assigned
 }
 
@@ -179,44 +181,28 @@ const avgDone = (levels: LevelResult[]) => {
   return done.length ? Math.round(done.reduce((a, l) => a + (l.pct as number), 0) / done.length) : 0;
 };
 
-/** Match the Mix level: 50% for trying a reference plus half its best match score. */
-const matchLevelPct = (best: number) => Math.round(50 + best / 2);
-
-/** Average match % over the references that were tried (references not tried yet are left out). */
-export function matchAverage(matchScores: Record<string, number>): number {
-  if (matchScores.legacy !== undefined) return matchScores.legacy; // older codes stored a single score
-  const tried = REFERENCE_PROFILES.filter((p) => matchScores[p.id] !== undefined);
-  if (!tried.length) return 0;
-  return Math.round(tried.reduce((acc, p) => acc + matchScores[p.id], 0) / tried.length);
-}
-
-/** Grade for Match the Mix over the references that were tried. */
-export function matchGrade(matchScores: Record<string, number>): number {
-  if (matchScores.legacy !== undefined) return matchLevelPct(matchScores.legacy);
-  const tried = REFERENCE_PROFILES.filter((p) => matchScores[p.id] !== undefined);
-  if (!tried.length) return 0;
-  return Math.round(tried.reduce((acc, p) => acc + matchLevelPct(matchScores[p.id]), 0) / tried.length);
-}
 
 /**
  * Each assigned part is scored 0-100 from the levels the student has done (levels not done yet don't count
- * against them; the part shows "4/6 done" instead). The total is an even split across assigned parts.
+ * against them; the part shows "4/6 done" instead). Everything the student did starts from 50%.
+ * The total is an even split across the parts the student has started, shown next to how much is done
+ * (doneCount / totalCount), so unfinished work is always visible but never silently graded as 0.
  */
 export function computeGrade(
   scores: StudentSubmission['scores'],
   myMix: MyMix | null | undefined,
   assignment: Assignment
-): { total: number; parts: GradePart[] } {
+): { total: number; parts: GradePart[]; doneCount: number; totalCount: number } {
   const parts: GradePart[] = [];
   const levelPart = (id: AssignmentItem, label: string, levels: LevelResult[], extra = ''): GradePart => {
     const done = levels.filter((l) => l.pct !== null).length;
-    return { id, label, percent: avgDone(levels), detail: `${done}/${levels.length} done${extra}`, levels, done, total: levels.length };
+    return { id, label, percent: avgDone(levels), detail: `${done}/${levels.length} done${extra}`, levels, done, started: done > 0, total: levels.length };
   };
   for (const item of ASSIGNMENT_ITEMS) {
     if (!assignment.items.includes(item.id)) continue;
     switch (item.id) {
       case 'learn': {
-        // Steps are finished in order and aren't scored: the grade is the share of steps finished.
+        // Steps aren't scored, only finished or not.
         const steps = scores.learnSteps ?? (scores.learnCompleted ? Array.from({ length: LEARN_STEPS }, (_, i) => i + 1) : []);
         const levels: LevelResult[] = Array.from({ length: LEARN_STEPS }, (_, i) => ({
           id: String(i + 1),
@@ -227,10 +213,12 @@ export function computeGrade(
         parts.push({
           id: 'learn',
           label: item.label,
-          percent: Math.round((done / LEARN_STEPS) * 100),
-          detail: done === LEARN_STEPS ? 'Completed' : `${done}/${LEARN_STEPS} steps done`,
+          // A finished step is right by definition; how far they got is the "4/11 done"
+          percent: done ? 100 : 0,
+          detail: `${done}/${LEARN_STEPS} done`,
           levels,
           done,
+          started: done > 0,
           total: LEARN_STEPS
         });
         break;
@@ -244,30 +232,35 @@ export function computeGrade(
         parts.push(levelPart('scenarios', item.label, levels, ''));
         break;
       }
-      case 'whatchanged':
+      case 'whatchanged': {
+        const finished = scores.whatChanged > 0 || !!scores.whatChangedDone;
         parts.push({
           id: 'whatchanged',
           label: item.label,
-          percent: Math.round((scores.whatChanged / WHAT_CHANGED_QUESTIONS) * 100),
-          detail: `Best ${scores.whatChanged}/${WHAT_CHANGED_QUESTIONS}`,
+          percent: finished ? whatChangedPct(scores.whatChanged) : 0,
+          detail: finished ? `1/1 done · best ${scores.whatChanged}/${WHAT_CHANGED_QUESTIONS}` : '0/1 done',
           levels: [],
-          done: scores.whatChanged > 0 ? 1 : 0,
+          done: finished ? 1 : 0,
+          started: finished,
           total: 1
         });
         break;
+      }
       case 'match': {
         const levels: LevelResult[] =
           scores.matchScores.legacy !== undefined
-            ? [{ id: 'legacy', label: 'Older code', pct: matchLevelPct(scores.matchScores.legacy) }]
+            ? [{ id: 'legacy', label: 'Older code', pct: matchGradePct(scores.matchScores.legacy) }]
             : assignedLevels(assignment, 'match').map((l) => ({
                 ...l,
-                pct: scores.matchScores[l.id] !== undefined ? matchLevelPct(scores.matchScores[l.id]) : null
+                pct: scores.matchScores[l.id] !== undefined ? matchGradePct(scores.matchScores[l.id]) : null
               }));
-        const tried = levels.filter((l) => l.pct !== null);
-        const rawAvg = tried.length
-          ? Math.round(tried.reduce((a, l) => a + (scores.matchScores.legacy ?? scores.matchScores[l.id] ?? 0), 0) / tried.length)
-          : 0;
-        parts.push(levelPart('match', item.label, levels, ` · ${rawAvg}% average match`));
+        // A mix that was checked but not finalized counts with its check score, but isn't "done" yet
+        const open = levels.filter((l) => l.pct !== null && l.id !== 'legacy' && !isMatchDone(scores.matchScores, scores.matchRounds, l.id));
+        for (const l of open) l.label += ' (not finalized)';
+        const p = levelPart('match', item.label, levels);
+        p.done -= open.length;
+        p.detail = `${p.done}/${p.total} done`;
+        parts.push(p);
         break;
       }
       case 'freqid':
@@ -291,22 +284,32 @@ export function computeGrade(
         break;
       }
       case 'mymix': {
-        // Auto-scored on completion: a mix plus a written explanation of at least MY_MIX_MIN_WORDS words.
+        // Auto-scored on completion: 50% for starting (a console change or some writing), and the other 50%
+        // for a written explanation of at least MY_MIX_MIN_WORDS words.
         // The teacher still listens and can adjust.
         const words = myMix ? countWords(myMix.explanation) : 0;
+        const started = !!myMix && (words > 0 || summarizeMixChanges(myMix).count > 0);
+        const finished = words >= MY_MIX_MIN_WORDS;
         parts.push({
           id: 'mymix',
           label: item.label,
-          percent: myMix ? Math.round(Math.min(1, words / MY_MIX_MIN_WORDS) * 100) : 0,
-          detail: myMix ? `${words} words written` : 'Not started',
+          percent: started ? Math.round(50 + Math.min(1, words / MY_MIX_MIN_WORDS) * 50) : 0,
+          detail: `${finished ? 1 : 0}/1 done${started ? ` · ${words} words written` : ''}`,
           levels: [],
-          done: myMix ? 1 : 0,
+          done: finished ? 1 : 0,
+          started,
           total: 1
         });
         break;
       }
     }
   }
-  const total = parts.length ? Math.round(parts.reduce((a, p) => a + p.percent, 0) / parts.length) : 0;
-  return { total, parts };
+  const started = parts.filter((p) => p.started);
+  const total = started.length ? Math.round(started.reduce((a, p) => a + p.percent, 0) / started.length) : 0;
+  return {
+    total,
+    parts,
+    doneCount: parts.reduce((a, p) => a + p.done, 0),
+    totalCount: parts.reduce((a, p) => a + p.total, 0)
+  };
 }

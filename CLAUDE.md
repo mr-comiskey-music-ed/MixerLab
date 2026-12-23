@@ -26,8 +26,28 @@ intention and explaining their choices.
 
 ## Tech
 - Vite + React 19 + TypeScript + Tailwind v4. `npm run dev` (port 3000),
-  `npm run build`, `npm run lint` (tsc type check). No tests.
-- Songs: `src/audio/songs.ts`; stems in `public/audio/`.
+  `npm run build`, `npm run lint` (tsc type check).
+- `npm test` checks codes, grading, autosave, and the activities (`tests/`,
+  no extra packages). `npm run build` runs it first, so a failing test
+  keeps the new version from going live. Old codes in
+  `tests/fixtures/old-codes.json` must always open; never edit them. If a
+  grading rule changes on purpose, update the expected numbers too. Add
+  a test with every new grading rule, code field, or activity.
+- Grading and question logic lives in `src/utils/` (`scenarios.ts`,
+  `whatChanged.ts`, `matchMix.ts`, `assignment.ts`), not in the screens.
+- Speed (measured Dec 2026 on a processor slowed 4x): meters and the song
+  clock live outside React in `src/utils/meterStore.ts`. Moving lights go
+  in `LiveMeters.tsx` and read one value with `useMeter`; never pass
+  meter readings down as props (that redrew the whole console 60 times a
+  second and used 97% of the processor; now about 30%).
+- The sound engine rests after 20 s of silence (`wake`/`restSoon`), only
+  the graphic EQ in use is connected, and songs download only when a tab
+  that plays them opens (`ensureSong`). At most 2 songs stay in memory.
+  `vercel.json` lets browsers keep the audio for a day.
+- Songs: `src/audio/songs.ts`; stems in `public/audio/`. MP3 VBR quality 3
+  (20 MB in all, was 51), re-made Dec 2026 to the exact same length and
+  start so loops stay tight; the 320 kbps originals are in git history.
+  Challenges quietly fetches the next Match the Mix song (`prefetchSong`).
 - EQ Wizard clips are pre-cut into `public/eq/` and listed in
   `public/eq/clips.json`. Rebuild with `bun scripts/make-eq-clips.ts`
   (needs ffmpeg) after changing songs or stem trims.
@@ -52,16 +72,56 @@ intention and explaining their choices.
   EQ Wizard marks the "UP NEXT" level and results offer "Next: Level n".
   Grade is an even split across assigned parts
   (weighting may change later).
-- Each part scores the average of the levels done; levels not done yet
-  don't count against it, the part shows "4/6 done" instead. Learn is
-  the share of its 11 steps finished (each step is recorded).
+- Unfinished work never counts against a grade (Miles' call, Dec 2026).
+  Everywhere shows "3/10 done" first, then the % on what was done. A
+  part's % averages its levels done; the total averages the parts
+  started (`GradePart.started`); a part not started shows "—". Learn is
+  100% once a step is done (its count shows how far they got). Teachers
+  see both numbers in the grid, By Part, reports, and the CSV.
+- 50% floor on everything tried: What Changed? is 50 + up to 50 for the
+  changes heard (`whatChangedPct`), My Mix is 50 + up to 50 for reaching
+  40 words, once there are words or any console change. Codes keep raw
+  results, so older codes regrade by these rules.
 - Scenarios: 10, easy ones first (panning, "show too loud"). Written
   around Card Game.
 - What Changed?: 8 questions, uses the Quack song. Its synth tracks
-  sound alike, so changes must be big or hinted.
+  sound alike, so changes must be big or hinted. The four answers are
+  always 2 parts x 2 changes, so the right one can't be spotted by
+  comparing the wording (it used to be the odd one out). HIGH EQ
+  questions skip the guitars, which have nothing up there to change.
+- A scenario fix that silences a part (GAIN or fader all the way down,
+  mute) doesn't pass (`checkScenario`). A scenario's console is loaded
+  before its screen shows, or the student's own mix could solve it.
 - Match the Mix: blind A/B (switch hidden reference A vs own mix B).
   Three references: Free, Give My Heart, Summertime. More may come.
+  Each has only 6 big changes (3 pans, 2 volumes, 1 EQ), mostly panning,
+  and students are told how many of each (Miles' call, Dec 2026). EQ goes
+  only where that part really has sound (`audibleEq`, measured from the
+  stems) and avoids LOW, which Chromebook speakers can't play. Each
+  change is worth the same; faders count by balance; stray moves cost
+  points only if you can hear them (`judgeMatch`).
+- Match the Mix rounds (like 3D Mix Lab): one CHECK MY MATCH (score plus
+  "Panning: 1 of 3 right", no part names), then keep working at 75%
+  (`KEEP_WORKING_SHARE`; the score never drops below the check), then
+  FINALIZE MIX locks it for good (no retry, Miles' call), shows the
+  answers, and leads to the next mix.
+  Kept in `matchRounds` (autosave, and `r` in codes). Older scores have no
+  round and count as finished. Checked but not finalized counts toward the
+  %, but not as done. The same % shows on the tab and on Turn In
+  (`matchGradePct`: 50 + half the match).
 - My Mix: students explain their choices in text (minimum word count).
+- Learn has its own console: the student's mix is put aside and comes
+  back when they leave. Its SOLO step plays the whole band.
+- Learn always uses Card Game, whatever song was open, and puts that song
+  back afterwards. Every step opens on a clean channel and its own sound:
+  white noise on steps 1, 2, and 4, drums on the rest (`goToStep`,
+  `stepSource`). Step 5 starts with FX RETURN all the way down and needs
+  FX and FX RETURN both up; step 10 needs LOW, MID, and HIGH all moved.
+- Learn's noise is turned down after the channel (`loadTestSignal`), so
+  PEAK and COMP still react, and sounds as loud as the drums (Miles' call). It
+  fades in over 2 s every time. A "Turn your volume down first" note shows
+  until something has played.
+- Pan reads L/R 0-64 everywhere, like the knob.
 - One-knob orange compressor under the gain knob with an
   off/green/yellow/red light, with its own Learn step.
 
@@ -74,7 +134,8 @@ Three sections, each 6 levels x 8 questions:
   on the level cards and results; it hides itself if the API is down.
 - Freq Band ID: identify boosted/cut bands in EQ'd music clips with an
   original/altered toggle. Levels 1-4 are 3-band, 5-6 are 5-band with
-  vocabulary like Punch/Boom and Warmth/Mud.
+  vocabulary like Punch/Boom, Warmth/Mud (250-500 Hz), and Body/Nasal
+  (500 Hz-2 kHz).
 - Freq Tweak: match an example using the app's channel EQ (analog for
   Q1-4, digital for Q5-8). Questions 7-8 change 2 bands. Any moved knob
   scores at least 20% on a question (so a minimal-effort level is 60%).
@@ -125,6 +186,13 @@ Three sections, each 6 levels x 8 questions:
   brought in from another name's code, more than one code with one name, the same My Mix explanation word for
   word or the same My Mix settings (3+ changes) under two names. Edited/damaged codes and EQ Wizard timing keep
   their own marks.
+- Turn In and the grading desk keep their state (name, code, pasted
+  class, sort) across tabs with `useKept` (memory only, never stored),
+  so LISTEN doesn't lose the class. Broken codes are listed with the
+  nearest student name in the paste (`nearbyName`).
+- Bringing in a code also brings its My Mix, unless this computer's My
+  Mix already has work; the message says which happened.
+- Start Fresh has an Undo bar until new work is saved over the old.
 - Grade Report has no "Anti-Tamper" wording and no Class Period/Student
   ID input.
 - Total grade colors: 0-59% red, 60-84% yellow, 85-100% green.
@@ -144,6 +212,7 @@ Three sections, each 6 levels x 8 questions:
   it raises the bar but can't stop a determined cheater.
 
 ## Design
+- No makes or models (Mackie, SM58, ...) anywhere students can see.
 - Teal is dropped as an accent. Level-meter colors (green, yellow,
   orange, red) are the primary colors. Don't use red/green where text
   could read as correct/incorrect. Teal is fine on the MID SWEEP / MID
@@ -190,8 +259,8 @@ A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
 - The assignment bar is neutral; each chip and the "Next" button take
   the colour of the tab that part lives on. The Learn part is called
   "Learn" everywhere (no "Mixer Academy" in the UI).
-- Grade Report shows the total in neutral with "so far" until every
-  assigned part is done; the red/yellow/green colours apply after.
+- Grade Report shows "x/y done" and the % in neutral until every
+  assigned level is done; the red/yellow/green colours apply after.
   "Not finished yet!" is always yellow. Class average shows "—" for
   parts no one has done.
 - Accessibility (done): App has one hidden polite live region
@@ -204,8 +273,8 @@ A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
 - Header (done): LOAD MULTITRACK only on Mix Console; tagline hidden
   below md; transport hidden on Grade Report and EQ Wizard; header
   play/stop hidden on Learn, What Changed? and Match the Mix (they have
-  their own PLAY; Space still plays; song menu and scrubber stay). The tab/transport row keeps one
-  height on md+ (min-height), so switching tabs doesn't make the header jump. Tabs
+  their own PLAY; Space still plays; song menu and scrubber stay). The tab/transport row is one fixed
+  height on lg+ (the song menu and scrubber shrink instead of wrapping), so switching tabs never moves the page. Tabs
   wrap to two rows on phones instead of scrolling; tabs and transport
   buttons get bigger on touch screens (`pointer-coarse:`).
 - Without an assignment link the app opens on Learn (switched right
@@ -229,10 +298,9 @@ A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
 - Learn TRY IT (Dec 2026 feedback): a step counts once its control has
   moved since the step opened, even if put back (LOW CUT on/off, pan
   back to C). Step 1 needs PEAK on, then GAIN down until it goes out.
-  Step 3 switches to Drums and step 4 to White Noise automatically;
-  leaving step 3 turns COMP back off. Faders reset on double tap. Step
+  Faders reset on double tap. Step
   10's NEXT sits above the console. The last step offers GO TO
-  CHALLENGES and GO TO CONSOLE. Test noise is ~-27 dBFS RMS, level with
+  CHALLENGES and GO TO CONSOLE. Test noise is ~-27 dBFS RMS in the channel, level with
   the drums.
 - Digital EQ graph draws at screen size and pixel density (sharp), and
   its spectrum uses 1024 bins (it was reading 256 as 1024, drawing
