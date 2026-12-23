@@ -16,8 +16,8 @@ import { MatchTheMix, REFERENCE_PROFILES, ReferenceProfile, buildReferenceMix } 
 import { MyMix as MyMixPanel, MY_MIX_MIN_WORDS } from './components/MyMix';
 import { LearnMixer } from './components/LearnMixer';
 import { makeDefaultChannels, makeDefaultMaster } from './utils/mixDefaults';
-import { type WorkSnapshot, hasWork, loadSaved, writeSaved, clearSaved } from './utils/autosave';
-import { SaveIndicator, RestorePrompt, type SaveStatus } from './components/AutosaveUI';
+import { type WorkSnapshot, hasWork, myMixHasWork, loadSaved, writeSaved } from './utils/autosave';
+import { SaveIndicator, RestorePrompt, UndoFreshBar, type SaveStatus } from './components/AutosaveUI';
 
 // Loaded only when first opened, so the console starts faster on Chromebooks.
 const loadEqWizard = () => import('./components/eqwizard/EqWizard');
@@ -102,6 +102,9 @@ export default function App() {
   const [matchProfileId, setMatchProfileId] = useState<string | null>(null);
   const [matchListening, setMatchListening] = useState<'A' | 'B'>('B');
   const matchWorkRef = useRef<Record<string, MixState>>({});
+
+  // The console as it was before Learn borrowed it (put back on the way out)
+  const beforeLearnRef = useRef<MixState | null>(null);
 
   // My Mix: the student's own creative mix (kept separate so other tabs can't overwrite it)
   const [myMix, setMyMix] = useState<MyMix | null>(null);
@@ -217,11 +220,8 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (activeTab === 'learn') {
-      audioEngine.setIsolatedChannel(0);
-    } else {
-      audioEngine.setIsolatedChannel(null);
-    }
+    // Learn decides for itself what plays (Channel 1 alone, or the whole band on the SOLO step)
+    if (activeTab !== 'learn') audioEngine.setIsolatedChannel(null);
 
     if (activeTab === 'scenarios') {
       const currentSc = SCENARIOS.find(s => s.id === activeScenarioId) || SCENARIOS[0];
@@ -467,7 +467,7 @@ export default function App() {
       return out;
     };
     setScenariosCompleted((prev) => maxMerge(prev, sc.scenarios));
-    if (sc.whatChanged > 0) {
+    if (sc.whatChanged > 0 || sc.whatChangedDone) {
       setWhatChangedBest((prev) => Math.max(prev, sc.whatChanged));
       setWhatChangedFinished(true);
     }
@@ -492,10 +492,12 @@ export default function App() {
           return out;
         });
     }
-    if (sub.myMix) setMyMix((prev) => prev ?? sub.myMix!);
+    // A My Mix that was only opened here (an assignment link can open straight onto it) doesn't count as work.
+    const keepMine = !!myMix && myMixHasWork(myMix);
+    if (sub.myMix && !keepMine) setMyMix(sub.myMix);
     setBroughtInName(sub.student.name || null);
     const levels = Object.keys(sc.scenarios).length + Object.keys(sc.matchScores).length;
-    return `Done. ${sub.student.name || 'The student'}'s work is on this computer now (${levels} scenario and match score${levels === 1 ? '' : 's'}${sc.learnSteps?.length ? `, Learn ${sc.learnSteps.length}/${LEARN_STEPS}` : ''}${sub.myMix ? ', and their My Mix' : ''}). They keep going from here.`;
+    return `Done. ${sub.student.name || 'The student'}'s work is on this computer now (${levels} scenario and match score${levels === 1 ? '' : 's'}${sc.learnSteps?.length ? `, Learn ${sc.learnSteps.length}/${LEARN_STEPS}` : ''}${sub.myMix && !keepMine ? ', and their My Mix' : ''}). They keep going from here.${sub.myMix && keepMine ? ' Their My Mix was NOT brought in, because this computer already has one with work in it.' : ''}`;
   };
 
   // ---------- Restore / start fresh ----------
@@ -520,10 +522,21 @@ export default function App() {
     setRestoreOffer(null);
   };
 
+  // Start Fresh leaves the old save in the browser until this visit's first save replaces it, so a
+  // mis-click can be undone (see the Undo bar).
+  const [setAside, setSetAside] = useState<typeof restoreOffer>(null);
   const handleStartFresh = () => {
-    clearSaved();
+    setSetAside(restoreOffer);
     setRestoreOffer(null);
   };
+  const handleUndoFresh = () => {
+    if (!setAside) return;
+    setRestoreOffer(setAside);
+    setSetAside(null);
+  };
+  useEffect(() => {
+    if (setAside && saveStatus === 'saved' && savedAt && savedAt > setAside.savedAt) setSetAside(null);
+  }, [setAside, saveStatus, savedAt]);
 
   // ---------- Tabs ----------
   const handleSelectTab = (requested: TabId | 'challenges') => {
@@ -547,10 +560,26 @@ export default function App() {
     if (activeTab === 'learn') {
       // Learn loads test noise into Channel 1; put the real song back
       audioEngine.loadSong(currentSongId);
+      // Learn has its own console, so its practice moves (SOLO left on, a panned channel...) stay in Learn
+      const fresh = makeDefaultChannels(currentSongId);
+      const before = beforeLearnRef.current;
+      loadMixIntoConsole({
+        // Keep the current song's names, in case the song was changed during Learn
+        channels: before ? before.channels.map((c, i) => ({ ...c, name: fresh[i]?.name ?? c.name, type: fresh[i]?.type ?? c.type })) : fresh,
+        master: before?.master ?? makeDefaultMaster()
+      });
+      beforeLearnRef.current = null;
     }
 
     // Entering a tab
-    if (tab === 'whatchanged') {
+    if (tab === 'learn') {
+      beforeLearnRef.current = { channels: channelsRef.current, master: masterRef.current };
+      loadMixIntoConsole({ channels: makeDefaultChannels(currentSongId), master: makeDefaultMaster() });
+    } else if (tab === 'scenarios') {
+      // Set the problem up before the screen opens. Otherwise the console from the last tab gets checked
+      // first, and guitars already panned apart "solve" the first scenario on their own.
+      handleApplyScenarioState((SCENARIOS.find(s => s.id === activeScenarioId) || SCENARIOS[0]).setupState);
+    } else if (tab === 'whatchanged') {
       if (currentSongId !== WHAT_CHANGED_SONG_ID) handleSelectSong(WHAT_CHANGED_SONG_ID);
     } else if (tab === 'match') {
       const profile = assignedReferences.find(p => p.id === matchProfileId) || assignedReferences[0] || REFERENCE_PROFILES[0];
@@ -728,6 +757,8 @@ export default function App() {
       {restoreOffer && (
         <RestorePrompt savedAt={restoreOffer.savedAt} onRestore={handleRestore} onStartFresh={handleStartFresh} />
       )}
+
+      {setAside && !restoreOffer && <UndoFreshBar onUndo={handleUndoFresh} onDismiss={() => setSetAside(null)} />}
 
       {showAssignment && (
         <AssignmentBar title={assignment.title || 'Your assignment'} steps={assignmentSteps} />
@@ -929,6 +960,7 @@ export default function App() {
           <GradeReport
             scenariosCompleted={scenariosCompleted}
             whatChangedBest={whatChangedBest}
+            whatChangedFinished={whatChangedFinished}
             matchScores={matchScores}
             learnSteps={learnSteps}
             myMix={myMix}

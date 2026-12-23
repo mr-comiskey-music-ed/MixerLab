@@ -107,6 +107,7 @@ export interface StudentSubmission {
   scores: {
     scenarios: Record<number, number>; // scenario id -> points
     whatChanged: number;               // best correct answers out of 8 (What Changed? drill)
+    whatChangedDone?: boolean;         // finished a set, even with 0 right (absent in older codes when 0)
     matchScores: Record<string, number>; // reference id -> best % match
     learnCompleted: boolean;
     learnSteps?: number[];             // Mixer Academy steps finished (1-based); absent in older codes

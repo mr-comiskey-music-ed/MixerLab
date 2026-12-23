@@ -127,13 +127,16 @@ export function hasWork(s: WorkSnapshot): boolean {
   if (Object.keys(s.scenarios).length || Object.keys(s.matchScores).length) return true;
   if (s.whatChangedFinished || s.whatChangedBest > 0 || s.learnSteps.length > 0) return true;
   if (Object.values(s.eqScores).some(levels => levels.some(v => v >= 0))) return true;
-  if (s.myMix) {
-    if (s.myMix.explanation.trim()) return true;
-    const defaults = { channels: makeDefaultChannels(s.myMix.songId), master: makeDefaultMaster() };
-    if (JSON.stringify(s.myMix.channels) !== JSON.stringify(defaults.channels)) return true;
-    if (JSON.stringify(s.myMix.master) !== JSON.stringify(defaults.master)) return true;
-  }
-  return false;
+  return !!s.myMix && myMixHasWork(s.myMix);
+}
+
+/** False for a My Mix that was only opened: nothing written and every control still at its starting value. */
+export function myMixHasWork(m: MyMix): boolean {
+  if (m.explanation.trim()) return true;
+  const defaults = { channels: makeDefaultChannels(m.songId), master: makeDefaultMaster() };
+  return (
+    JSON.stringify(m.channels) !== JSON.stringify(defaults.channels) || JSON.stringify(m.master) !== JSON.stringify(defaults.master)
+  );
 }
 
 // ---------- Storage (every call is wrapped: storage can be blocked, full, or wiped) ----------

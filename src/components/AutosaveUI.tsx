@@ -23,6 +23,19 @@ export const SaveIndicator: React.FC<{ status: SaveStatus; savedAt: number | nul
   );
 };
 
+/** After Start Fresh: the old save stays until new work replaces it, so it can still be brought back. */
+export const UndoFreshBar: React.FC<{ onUndo: () => void; onDismiss: () => void }> = ({ onUndo, onDismiss }) => (
+  <div role="status" className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-3 rounded-lg border border-zinc-600 bg-zinc-900 px-4 py-2 font-mono text-sm text-zinc-200 shadow-xl">
+    <span>Started fresh.</span>
+    <button onClick={onUndo} className="font-bold text-white underline underline-offset-2 hover:text-zinc-200 cursor-pointer">
+      Undo
+    </button>
+    <button onClick={onDismiss} aria-label="Dismiss" className="text-zinc-400 hover:text-white cursor-pointer">
+      ✕
+    </button>
+  </div>
+);
+
 /** Shown on load when this browser has saved work from an earlier visit. */
 export const RestorePrompt: React.FC<{ savedAt: number; onRestore: () => void; onStartFresh: () => void }> = ({
   savedAt,

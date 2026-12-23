@@ -191,6 +191,14 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
   // Steps that name a sound switch to it; the compressor from step 3 doesn't carry into later steps
   const prevStep = useRef(currentStep);
   useEffect(() => {
+    // Step 7 needs the whole band: with only Channel 1 playing, SOLO would change nothing you can hear.
+    if (currentStep === 7) {
+      audioEngine.setIsolatedChannel(null);
+      setNoiseSource('song');
+    } else if (prevStep.current === 7) {
+      audioEngine.setIsolatedChannel(0);
+      if (ch.soloPfl || ch.mute) onUpdateChannel(chIdx, { ...ch, soloPfl: false, mute: false });
+    }
     const want = ({ 3: 'song', 4: 'white_noise' } as const)[currentStep as 3 | 4];
     if (want && want !== activeAudioSource) setNoiseSource(want);
     if (prevStep.current === 3 && currentStep !== 3 && ch.comp > 0) onUpdateChannel(chIdx, { ...ch, comp: 0 });
@@ -366,7 +374,7 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
         "FX feeds the console's built-in effect (reverb, delay or chorus). It's post-fader: pull the fader down and the effect goes with it.",
         'FX RETURN, in the master section, sets how much of the effect comes back into the mix.'
       ],
-      task: "Turn up this channel's FX send, then turn up FX RETURN below. Try PLATE, HALL, DELAY and CHORUS.",
+      task: "Turn up this channel's FX send and listen for the effect. FX RETURN, below, is already at 0 dB: turn it down and back up to hear it control how much effect comes back. Then try PLATE, HALL, DELAY and CHORUS.",
       tip: 'AUX (pre-fader) for monitors, FX (post-fader) for effects.'
     },
     {
@@ -384,7 +392,7 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
       title: 'Mute & Solo',
       what: 'Two buttons for quick checks.',
       details: ['MUTE silences the channel.', 'SOLO plays only the soloed channels. Solo two or more to hear how they fit together.'],
-      task: 'Press SOLO on Channel 1, then try MUTE.',
+      task: 'Press PLAY: for this step, the whole band is playing. Press SOLO on Channel 1 to hear only the drums, press it again to bring the band back, then try MUTE.',
       tip: "Mute mics that aren't being used so they don't pick up noise or start feeding back."
     },
     {

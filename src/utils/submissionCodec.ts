@@ -1,6 +1,7 @@
 import { ChannelSettings, MasterSettings, MyMix, StudentSubmission, EqWizardScores, EqWizardMeta, EQ_LEVELS, LEARN_STEPS, emptyEqScores, emptyEqMeta } from '../types/audio';
 import { CHANNEL_DEFAULTS, MASTER_DEFAULTS, makeDefaultChannels } from './mixDefaults';
 import { DEFAULT_SONG_ID } from '../audio/songs';
+import { nearbyName } from './nearbyName';
 
 /**
  * Compact submission codes.
@@ -90,7 +91,7 @@ export function packSubmission(sub: StudentSubmission): Record<string, unknown> 
     g: sub.scores.totalPercentage
   };
   if (Object.keys(sub.scores.scenarios).length) out.s = sub.scores.scenarios;
-  if (sub.scores.whatChanged) out.w = sub.scores.whatChanged;
+  if (sub.scores.whatChanged || sub.scores.whatChangedDone) out.w = sub.scores.whatChanged;
   if (Object.keys(sub.scores.matchScores).length) out.m = sub.scores.matchScores;
   // Learn: the list of finished steps. (Older codes wrote 1 for "all done".)
   if (sub.scores.learnSteps?.length) out.l = sub.scores.learnSteps;
@@ -197,6 +198,7 @@ export function unpackSubmission(packed: Record<string, any>): StudentSubmission
     scores: {
       scenarios: packed.s || {},
       whatChanged: Number(packed.w) || 0,
+      whatChangedDone: packed.w !== undefined,
       matchScores: packed.m || {},
       learnCompleted: (learnSteps?.length ?? 0) >= LEARN_STEPS,
       learnSteps,
@@ -320,6 +322,20 @@ export function countCodes(text: string): Map<string, number> {
   const counts = new Map<string, number>();
   for (const c of clean.match(/ML3[dj]\.[A-Za-z0-9_-]+\.[0-9a-f]{8}/g) || []) counts.set(c, (counts.get(c) || 0) + 1);
   return counts;
+}
+
+/** The student name nearest above each cut-off code in the pasted text, when there is one. */
+export function brokenCodeNames(text: string): Map<string, string> {
+  const lines = text.replace(/[\u200B-\u200D\u2060\uFEFF]/g, '').split(/\r?\n/);
+  const out = new Map<string, string>();
+  lines.forEach((line, i) => {
+    for (const b of findBrokenCodes(line)) {
+      const before = line.slice(0, line.indexOf(b)).trim();
+      const name = before.length > 1 && before.length <= 40 ? before : nearbyName(lines, i, (l) => l.includes('ML3'));
+      if (name) out.set(b, name);
+    }
+  });
+  return out;
 }
 
 export function extractCodes(text: string): string[] {

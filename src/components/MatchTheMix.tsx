@@ -40,7 +40,7 @@ export const REFERENCE_PROFILES: ReferenceProfile[] = [
     id: "ref_rock",
     name: "Give My Heart: Rock Mix",
     songId: "song2",
-    description: "An aggressive rock mix. Listen for which guitars are wide and which are centered, how much snap the drums have, and how far forward the vocal sits.",
+    description: "An aggressive rock mix. The three guitars are spread across the left and right, and not all equally far out. Listen for which side each one is on, how much snap the drums have, and how far forward the vocal sits.",
     targets: [
       { channelId: 1, targetFader: 0, targetPan: 0, targetLow: 3, targetHigh: 4 },      // Drums
       { channelId: 2, targetFader: -3, targetPan: 0, targetLow: 5, targetHigh: -3 },    // Bass
@@ -104,6 +104,36 @@ function paramScore(diff: number, target: number, tolerance: number, minSpan: nu
   return Math.max(0, Math.min(1, 1 - err / span));
 }
 
+/** How close a set of channels is to the reference, 0-100 (average over the channels). */
+function rawMatch(profile: ReferenceProfile, channels: ChannelSettings[]): number {
+  const each = profile.targets.map((t) => {
+    const ch = channels.find((c) => c.id === t.channelId);
+    return ch ? channelMatch(ch, t) : 0;
+  });
+  return each.reduce((a, x) => a + x, 0) / each.length;
+}
+
+function channelMatch(ch: ChannelSettings, t: ReferenceTarget): number {
+  const fader = ch.mute ? -60 : ch.faderLevel; // a muted channel is effectively -∞
+  return (
+    100 *
+    (paramScore(Math.abs(fader - t.targetFader), t.targetFader, 1, 4) * 0.45 +
+      paramScore(Math.abs(ch.pan - t.targetPan), t.targetPan, 0.1, 0.4) * 0.25 +
+      paramScore(Math.abs(ch.eqLow - t.targetLow), t.targetLow, 1.5, 4) * 0.15 +
+      paramScore(Math.abs(ch.eqHigh - t.targetHigh), t.targetHigh, 1.5, 4) * 0.15)
+  );
+}
+
+/**
+ * The match score: how far the mix has come from a fresh console (0%) to the reference (100%).
+ * A fresh console is already part of the way there (some faders and pans belong at zero), so that
+ * head start doesn't count. One tiny knob move scores about 0% here, which is the 50% for trying.
+ */
+export function matchScore(profile: ReferenceProfile, channels: ChannelSettings[]): number {
+  const fresh = rawMatch(profile, makeDefaultChannels(profile.songId));
+  return Math.round(Math.max(0, Math.min(1, (rawMatch(profile, channels) - fresh) / (100 - fresh))) * 100);
+}
+
 const describePan = (p: number) => (Math.abs(p) < 0.05 ? 'center' : p < 0 ? 'left' : 'right');
 
 export const MatchTheMix: React.FC<MatchTheMixProps> = ({
@@ -140,7 +170,6 @@ export const MatchTheMix: React.FC<MatchTheMixProps> = ({
       return;
     }
     setNeedsMoves(false);
-    let totalScoreSum = 0;
     const breakdown = currentProfile.targets.map((target) => {
       const ch = channels.find((c) => c.id === target.channelId);
       if (!ch) return { name: `Ch ${target.channelId}`, score: 0, notes: ['Channel missing'] };
@@ -152,14 +181,7 @@ export const MatchTheMix: React.FC<MatchTheMixProps> = ({
       const lowDiff = Math.abs(ch.eqLow - target.targetLow);
       const highDiff = Math.abs(ch.eqHigh - target.targetHigh);
 
-      const chScore = Math.round(
-        100 *
-          (paramScore(faderDiff, target.targetFader, 1, 4) * 0.45 +
-            paramScore(panDiff, target.targetPan, 0.1, 0.4) * 0.25 +
-            paramScore(lowDiff, target.targetLow, 1.5, 4) * 0.15 +
-            paramScore(highDiff, target.targetHigh, 1.5, 4) * 0.15)
-      );
-      totalScoreSum += chScore;
+      const chScore = Math.round(channelMatch(ch, target));
 
       // Hints point a direction without revealing the exact setting
       const notes: string[] = [];
@@ -175,7 +197,7 @@ export const MatchTheMix: React.FC<MatchTheMixProps> = ({
       return { name: ch.name, score: chScore, notes };
     });
 
-    const overall = Math.round(totalScoreSum / currentProfile.targets.length);
+    const overall = matchScore(currentProfile, channels);
     setEvaluationResult({ overallScore: overall, breakdown });
     announce(`Your mix is ${overall} percent of the way to the reference.`);
     onSaveMatchScore(currentProfile.id, overall);
@@ -317,15 +339,14 @@ export const MatchTheMix: React.FC<MatchTheMixProps> = ({
                         style={{ width: `${item.score}%` }}
                       />
                     </div>
-                    <span className="font-bold text-zinc-100 w-10 text-right">{item.score}%</span>
                   </div>
                 </div>
               ))}
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-[11px] text-zinc-500 font-mono flex-1 min-w-[200px]">
-                Your best score for each reference is what counts toward your grade: 50% for trying it, plus up to
-                50% more for how close you get. Keep adjusting and check again, or start over from a fresh console.
+                The score is how far your mix has come from a fresh console to the reference. Your best on each
+                reference counts toward your grade: 50% for trying it, plus up to 50% more for how close you get. Keep adjusting and check again, or start over from a fresh console.
               </p>
               <button
                 onClick={() => {

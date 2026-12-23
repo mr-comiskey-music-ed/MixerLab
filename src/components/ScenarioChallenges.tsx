@@ -49,7 +49,7 @@ export const SCENARIOS: ScenarioItem[] = [
     hint: "You don't need to move six faders to turn everything down evenly.",
     setupState: { channels: [], master: { mainFader: 0 } },
     targetValidation: (chs, m) => {
-      const balanceKept = chs.every((c) => near(c.faderLevel, 0, 0.5) && !c.mute);
+      const balanceKept = chs.every((c) => near(c.faderLevel, 0, 0.5) && near(c.gain, 0, 1) && !c.mute);
       if (m.mainFader > -4) {
         if (balanceKept) return { passed: false, score: 0, feedback: '' };
         const f = chs.map((c) => c.faderLevel);
@@ -62,7 +62,7 @@ export const SCENARIOS: ScenarioItem[] = [
             : "The band's balance changed. Every channel was set right; the whole mix just needs to come down."
         };
       }
-      if (!balanceKept) return { passed: false, score: 60, feedback: "The show is quieter, but the band's balance changed. Put the channel faders back where they were." };
+      if (!balanceKept) return { passed: false, score: 60, feedback: "The show is quieter, but the band's balance changed. Put the channels back the way they were." };
       if (m.mainFader < -9) return { passed: false, score: 60, feedback: "That's quieter than the manager asked for. About 6 dB down is the goal." };
       return { passed: true, score: 100, feedback: 'The MAIN MIX fader turns the whole mix down at once, so every channel keeps its balance.' };
     }
@@ -193,6 +193,18 @@ export const SCENARIOS: ScenarioItem[] = [
   }
 ];
 
+/** A channel nobody could hear: muted, or its GAIN and fader together turned (nearly) all the way down. */
+const isSilent = (c: ChannelSettings) => c.mute || c.gain + c.faderLevel <= -24;
+
+/** The scenario's own check, plus one rule for all of them: a fix that silences a part doesn't count. */
+export function checkScenario(sc: ScenarioItem, channels: ChannelSettings[], master: MasterSettings) {
+  const r = sc.targetValidation(channels, master);
+  const lost = r.passed ? channels.find(isSilent) : undefined;
+  return lost
+    ? { passed: false, score: 50, feedback: `That fixes the problem, but now nobody can hear ${lost.name}. Bring it back up and find another way.` }
+    : r;
+}
+
 /** While the feedback problem is active, the boosted vocal is pulled down this much so starting the scenario isn't a jolt. */
 const FEEDBACK_VOCAL_TRIM_DB = -12;
 
@@ -221,7 +233,7 @@ export const ScenarioChallenges: React.FC<ScenarioChallengesProps> = ({
   recordScoreRef.current = onRecordScenarioScore;
 
   const currentScenario = list.find((s) => s.id === activeScenarioId) || list[0];
-  const result = useMemo(() => currentScenario.targetValidation(channels, master), [channels, master, currentScenario]);
+  const result = useMemo(() => checkScenario(currentScenario, channels, master), [channels, master, currentScenario]);
 
   // Start Scenario 1 in its broken state when the tab opens
   useEffect(() => {

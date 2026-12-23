@@ -52,16 +52,33 @@ intention and explaining their choices.
   EQ Wizard marks the "UP NEXT" level and results offer "Next: Level n".
   Grade is an even split across assigned parts
   (weighting may change later).
-- Each part scores the average of the levels done; levels not done yet
-  don't count against it, the part shows "4/6 done" instead. Learn is
-  the share of its 11 steps finished (each step is recorded).
+- Unfinished work never counts against a grade (Miles' call, Dec 2026).
+  Everywhere shows "3/10 done" first, then the % on what was done. A
+  part's % averages its levels done; the total averages the parts
+  started (`GradePart.started`); a part not started shows "—". Learn is
+  100% once a step is done (its count shows how far they got). Teachers
+  see both numbers in the grid, By Part, reports, and the CSV.
+- 50% floor on everything tried: What Changed? is 50 + up to 50 for the
+  changes heard (`whatChangedPct`), My Mix is 50 + up to 50 for reaching
+  40 words, once there are words or any console change. Codes keep raw
+  results, so older codes regrade by these rules.
 - Scenarios: 10, easy ones first (panning, "show too loud"). Written
   around Card Game.
 - What Changed?: 8 questions, uses the Quack song. Its synth tracks
-  sound alike, so changes must be big or hinted.
+  sound alike, so changes must be big or hinted. The four answers are
+  always 2 parts x 2 changes, so the right one can't be spotted by
+  comparing the wording (it used to be the odd one out). HIGH EQ
+  questions skip the guitars, which have nothing up there to change.
+- A scenario fix that silences a part (GAIN or fader all the way down,
+  mute) doesn't pass (`checkScenario`). A scenario's console is loaded
+  before its screen shows, or the student's own mix could solve it.
 - Match the Mix: blind A/B (switch hidden reference A vs own mix B).
   Three references: Free, Give My Heart, Summertime. More may come.
+  Scores are rescaled so an untouched console is 0% (`matchScore`).
 - My Mix: students explain their choices in text (minimum word count).
+- Learn has its own console: the student's mix is put aside and comes
+  back when they leave. Its SOLO step plays the whole band.
+- Pan reads L/R 0-64 everywhere, like the knob.
 - One-knob orange compressor under the gain knob with an
   off/green/yellow/red light, with its own Learn step.
 
@@ -74,7 +91,8 @@ Three sections, each 6 levels x 8 questions:
   on the level cards and results; it hides itself if the API is down.
 - Freq Band ID: identify boosted/cut bands in EQ'd music clips with an
   original/altered toggle. Levels 1-4 are 3-band, 5-6 are 5-band with
-  vocabulary like Punch/Boom and Warmth/Mud.
+  vocabulary like Punch/Boom, Warmth/Mud (250-500 Hz), and Body/Nasal
+  (500 Hz-2 kHz).
 - Freq Tweak: match an example using the app's channel EQ (analog for
   Q1-4, digital for Q5-8). Questions 7-8 change 2 bands. Any moved knob
   scores at least 20% on a question (so a minimal-effort level is 60%).
@@ -125,6 +143,13 @@ Three sections, each 6 levels x 8 questions:
   brought in from another name's code, more than one code with one name, the same My Mix explanation word for
   word or the same My Mix settings (3+ changes) under two names. Edited/damaged codes and EQ Wizard timing keep
   their own marks.
+- Turn In and the grading desk keep their state (name, code, pasted
+  class, sort) across tabs with `useKept` (memory only, never stored),
+  so LISTEN doesn't lose the class. Broken codes are listed with the
+  nearest student name in the paste (`nearbyName`).
+- Bringing in a code also brings its My Mix, unless this computer's My
+  Mix already has work; the message says which happened.
+- Start Fresh has an Undo bar until new work is saved over the old.
 - Grade Report has no "Anti-Tamper" wording and no Class Period/Student
   ID input.
 - Total grade colors: 0-59% red, 60-84% yellow, 85-100% green.
@@ -190,8 +215,8 @@ A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
 - The assignment bar is neutral; each chip and the "Next" button take
   the colour of the tab that part lives on. The Learn part is called
   "Learn" everywhere (no "Mixer Academy" in the UI).
-- Grade Report shows the total in neutral with "so far" until every
-  assigned part is done; the red/yellow/green colours apply after.
+- Grade Report shows "x/y done" and the % in neutral until every
+  assigned level is done; the red/yellow/green colours apply after.
   "Not finished yet!" is always yellow. Class average shows "—" for
   parts no one has done.
 - Accessibility (done): App has one hidden polite live region

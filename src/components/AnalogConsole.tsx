@@ -564,7 +564,7 @@ export const AnalogConsole: React.FC<AnalogConsoleProps> = ({
                 </div>
                 <div className="flex items-center justify-between text-[8px] font-mono bg-zinc-950 px-1.5 py-0.5 rounded border border-zinc-800">
                   <span className="text-zinc-400">6. Pan</span>
-                  <span className="text-yellow-400 font-bold">{recentCh.pan === 0 ? 'Center' : recentCh.pan < 0 ? `L${Math.round(-recentCh.pan*100)}` : `R${Math.round(recentCh.pan*100)}`}</span>
+                  <span className="text-yellow-400 font-bold">{recentCh.pan === 0 ? 'Center' : recentCh.pan < 0 ? `L${Math.round(-recentCh.pan*64)}` : `R${Math.round(recentCh.pan*64)}`}</span>
                 </div>
                 <div className="flex items-center justify-between text-[8px] font-mono bg-zinc-950 px-1.5 py-0.5 rounded border border-zinc-800">
                   <span className="text-zinc-400">7. Mute</span>

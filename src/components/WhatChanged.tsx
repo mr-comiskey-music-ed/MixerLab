@@ -21,6 +21,12 @@ interface ChangeType {
 
 const ALL: StemType[] = ['drums', 'bass', 'vocal', 'guitar', 'synth', 'perc'];
 
+/**
+ * Parts with enough sound up high for a HIGH EQ change to be heard. Quack's E Guit has almost nothing
+ * above 6 kHz (a HIGH boost or cut there changes nothing you can hear), so guitars are left out.
+ */
+const HAS_HIGHS: StemType[] = ['drums', 'vocal', 'perc', 'synth'];
+
 const CHANGE_TYPES: ChangeType[] = [
   {
     id: 'louder',
@@ -92,7 +98,7 @@ const CHANGE_TYPES: ChangeType[] = [
     short: 'got brighter (HIGH EQ boost)',
     listenFor: 'The part got brighter and more sizzly, with more "air" on top.',
     big: false,
-    fits: ['drums', 'vocal', 'guitar', 'perc', 'synth'],
+    fits: HAS_HIGHS,
     apply: (ch) => ({ ...ch, eqHigh: 12 })
   },
   {
@@ -100,7 +106,7 @@ const CHANGE_TYPES: ChangeType[] = [
     short: 'got duller (HIGH EQ cut)',
     listenFor: 'The part lost its top end and sounded darker, like it moved behind a curtain.',
     big: false,
-    fits: ['drums', 'vocal', 'guitar', 'perc', 'synth'],
+    fits: HAS_HIGHS,
     apply: (ch) => ({ ...ch, eqHigh: -15 })
   },
   {
@@ -130,6 +136,9 @@ const shuffle = <T,>(arr: T[]): T[] => {
   return a;
 };
 
+/** Finishing a set earns 50%; the other 50% is how many of the 8 were right (same idea as EQ Wizard). */
+export const whatChangedPct = (correct: number) => Math.round(50 + (correct / WHAT_CHANGED_QUESTIONS) * 50);
+
 /** Build 8 questions: the first 4 use big, obvious changes; the last 4 can be subtler. */
 export function generateQuestions(channels: ChannelSettings[], songId: string): WhatChangedQuestion[] {
   // Parts that share an instrument type (Quack has three synths) are hard to tell apart, so they only get big changes
@@ -156,22 +165,23 @@ export function generateQuestions(channels: ChannelSettings[], songId: string): 
     used.add(`${pick.channelIdx}:${pick.ct.id}`);
     lastChannel = pick.channelIdx;
 
-    // Distractors: the same change on other channels, and other changes on the same channel
-    const correctKey = `${pick.channelIdx}:${pick.ct.id}`;
-    const candidates = new Map<string, { channelIdx: number; changeId: string }>();
-    shuffle(channels.map((_, i) => i).filter((i) => i !== pick!.channelIdx))
-      .slice(0, 2)
-      .forEach((i) => candidates.set(`${i}:${pick!.ct.id}`, { channelIdx: i, changeId: pick!.ct.id }));
-    shuffle(CHANGE_TYPES.filter((ct) => ct.id !== pick!.ct.id && fitsChannel(ct, pick!.channelIdx)))
-      .slice(0, 2)
-      .forEach((ct) => candidates.set(`${pick!.channelIdx}:${ct.id}`, { channelIdx: pick!.channelIdx, changeId: ct.id }));
-    candidates.delete(correctKey);
-    const distractors = shuffle([...candidates.values()]).slice(0, 3);
+    // Choices are always two parts x two changes (e.g. Bass / Drums, muted / louder). Every part and every change
+    // shows up exactly twice, so the choices alone never give the answer away: you have to hear both what
+    // changed and which part it was on.
+    const { channelIdx, ct } = pick;
+    const others = channels.map((_, i) => i).filter((i) => i !== channelIdx);
+    const otherChannel =
+      shuffle(others.filter((i) => ct.big || !hasTwin(i)))[0] ?? shuffle(others)[0] ?? channelIdx;
+    const otherChange = shuffle(
+      pool.filter((x) => x.id !== ct.id && (fitsChannel(x, channelIdx) || fitsChannel(x, otherChannel)))
+    )[0] ?? CHANGE_TYPES.find((x) => x.id !== ct.id)!;
 
     questions.push({
-      channelIdx: pick.channelIdx,
-      changeId: pick.ct.id,
-      options: shuffle([{ channelIdx: pick.channelIdx, changeId: pick.ct.id }, ...distractors])
+      channelIdx,
+      changeId: ct.id,
+      options: shuffle(
+        [channelIdx, otherChannel].flatMap((c) => [ct.id, otherChange.id].map((changeId) => ({ channelIdx: c, changeId })))
+      )
     });
   }
   return questions;
@@ -328,7 +338,7 @@ export const WhatChanged: React.FC<WhatChangedProps> = ({
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-zinc-800">
             <span className="text-xs font-mono text-zinc-400">
-              Best score so far: <strong className="text-emerald-400">{Math.max(bestScore, correctCount)} / {WHAT_CHANGED_QUESTIONS}</strong> (this counts toward your grade)
+              Best score so far: <strong className="text-emerald-400">{Math.max(bestScore, correctCount)} / {WHAT_CHANGED_QUESTIONS}</strong> = {whatChangedPct(Math.max(bestScore, correctCount))}% (50% for finishing, plus up to 50% for what you heard)
             </span>
             <button
               onClick={startNewSet}

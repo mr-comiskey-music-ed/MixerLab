@@ -1,8 +1,9 @@
 import { ChallengeTabId, EqSectionId, EQ_LEVELS, LEARN_STEPS, MyMix, StudentSubmission } from '../types/audio';
 import { SCENARIOS } from '../components/ScenarioChallenges';
 import { REFERENCE_PROFILES } from '../components/MatchTheMix';
-import { WHAT_CHANGED_QUESTIONS } from '../components/WhatChanged';
+import { WHAT_CHANGED_QUESTIONS, whatChangedPct } from '../components/WhatChanged';
 import { MY_MIX_MIN_WORDS } from '../components/MyMix';
+import { summarizeMixChanges } from './mixChanges';
 import { FREQ_ID_LEVELS, FREQ_BAND_LEVELS, FREQ_TWEAK_LEVELS } from '../components/eqwizard/levels';
 
 /**
@@ -171,6 +172,7 @@ export interface GradePart {
   detail: string;
   levels: LevelResult[]; // empty for items that aren't split into levels
   done: number;          // levels done
+  started: boolean;      // anything done at all (a part not started yet has no score, and isn't in the total)
   total: number;         // levels assigned
 }
 
@@ -200,17 +202,19 @@ export function matchGrade(matchScores: Record<string, number>): number {
 
 /**
  * Each assigned part is scored 0-100 from the levels the student has done (levels not done yet don't count
- * against them; the part shows "4/6 done" instead). The total is an even split across assigned parts.
+ * against them; the part shows "4/6 done" instead). Everything the student did starts from 50%.
+ * The total is an even split across the parts the student has started, shown next to how much is done
+ * (doneCount / totalCount), so unfinished work is always visible but never silently graded as 0.
  */
 export function computeGrade(
   scores: StudentSubmission['scores'],
   myMix: MyMix | null | undefined,
   assignment: Assignment
-): { total: number; parts: GradePart[] } {
+): { total: number; parts: GradePart[]; doneCount: number; totalCount: number } {
   const parts: GradePart[] = [];
   const levelPart = (id: AssignmentItem, label: string, levels: LevelResult[], extra = ''): GradePart => {
     const done = levels.filter((l) => l.pct !== null).length;
-    return { id, label, percent: avgDone(levels), detail: `${done}/${levels.length} done${extra}`, levels, done, total: levels.length };
+    return { id, label, percent: avgDone(levels), detail: `${done}/${levels.length} done${extra}`, levels, done, started: done > 0, total: levels.length };
   };
   for (const item of ASSIGNMENT_ITEMS) {
     if (!assignment.items.includes(item.id)) continue;
@@ -227,10 +231,12 @@ export function computeGrade(
         parts.push({
           id: 'learn',
           label: item.label,
-          percent: Math.round((done / LEARN_STEPS) * 100),
-          detail: done === LEARN_STEPS ? 'Completed' : `${done}/${LEARN_STEPS} steps done`,
+          // A finished step is right by definition; how far they got is the "4/11 done"
+          percent: done ? 100 : 0,
+          detail: `${done}/${LEARN_STEPS} done`,
           levels,
           done,
+          started: done > 0,
           total: LEARN_STEPS
         });
         break;
@@ -244,17 +250,20 @@ export function computeGrade(
         parts.push(levelPart('scenarios', item.label, levels, ''));
         break;
       }
-      case 'whatchanged':
+      case 'whatchanged': {
+        const finished = scores.whatChanged > 0 || !!scores.whatChangedDone;
         parts.push({
           id: 'whatchanged',
           label: item.label,
-          percent: Math.round((scores.whatChanged / WHAT_CHANGED_QUESTIONS) * 100),
-          detail: `Best ${scores.whatChanged}/${WHAT_CHANGED_QUESTIONS}`,
+          percent: finished ? whatChangedPct(scores.whatChanged) : 0,
+          detail: finished ? `1/1 done · best ${scores.whatChanged}/${WHAT_CHANGED_QUESTIONS}` : '0/1 done',
           levels: [],
-          done: scores.whatChanged > 0 ? 1 : 0,
+          done: finished ? 1 : 0,
+          started: finished,
           total: 1
         });
         break;
+      }
       case 'match': {
         const levels: LevelResult[] =
           scores.matchScores.legacy !== undefined
@@ -291,22 +300,32 @@ export function computeGrade(
         break;
       }
       case 'mymix': {
-        // Auto-scored on completion: a mix plus a written explanation of at least MY_MIX_MIN_WORDS words.
+        // Auto-scored on completion: 50% for starting (a console change or some writing), and the other 50%
+        // for a written explanation of at least MY_MIX_MIN_WORDS words.
         // The teacher still listens and can adjust.
         const words = myMix ? countWords(myMix.explanation) : 0;
+        const started = !!myMix && (words > 0 || summarizeMixChanges(myMix).count > 0);
+        const finished = words >= MY_MIX_MIN_WORDS;
         parts.push({
           id: 'mymix',
           label: item.label,
-          percent: myMix ? Math.round(Math.min(1, words / MY_MIX_MIN_WORDS) * 100) : 0,
-          detail: myMix ? `${words} words written` : 'Not started',
+          percent: started ? Math.round(50 + Math.min(1, words / MY_MIX_MIN_WORDS) * 50) : 0,
+          detail: `${finished ? 1 : 0}/1 done${started ? ` · ${words} words written` : ''}`,
           levels: [],
-          done: myMix ? 1 : 0,
+          done: finished ? 1 : 0,
+          started,
           total: 1
         });
         break;
       }
     }
   }
-  const total = parts.length ? Math.round(parts.reduce((a, p) => a + p.percent, 0) / parts.length) : 0;
-  return { total, parts };
+  const started = parts.filter((p) => p.started);
+  const total = started.length ? Math.round(started.reduce((a, p) => a + p.percent, 0) / started.length) : 0;
+  return {
+    total,
+    parts,
+    doneCount: parts.reduce((a, p) => a + p.done, 0),
+    totalCount: parts.reduce((a, p) => a + p.total, 0)
+  };
 }
