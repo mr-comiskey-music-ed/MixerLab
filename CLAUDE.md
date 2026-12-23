@@ -103,7 +103,8 @@ intention and explaining their choices.
 - Match the Mix rounds (like 3D Mix Lab): one CHECK MY MATCH (score plus
   "Panning: 1 of 3 right", no part names), then keep working at 75%
   (`KEEP_WORKING_SHARE`; the score never drops below the check), then
-  FINALIZE MIX locks it, shows the answers, and leads to the next mix.
+  FINALIZE MIX locks it for good (no retry, Miles' call), shows the
+  answers, and leads to the next mix.
   Kept in `matchRounds` (autosave, and `r` in codes). Older scores have no
   round and count as finished. Checked but not finalized counts toward the
   %, but not as done. The same % shows on the tab and on Turn In
@@ -117,7 +118,7 @@ intention and explaining their choices.
   `stepSource`). Step 5 starts with FX RETURN all the way down and needs
   FX and FX RETURN both up; step 10 needs LOW, MID, and HIGH all moved.
 - Learn's noise is turned down after the channel (`loadTestSignal`), so
-  PEAK and COMP still react, and plays about 4 LU under the drums. It
+  PEAK and COMP still react, and sounds as loud as the drums (Miles' call). It
   fades in over 2 s every time. A "Turn your volume down first" note shows
   until something has played.
 - Pan reads L/R 0-64 everywhere, like the knob.

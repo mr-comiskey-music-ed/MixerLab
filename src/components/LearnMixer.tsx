@@ -36,8 +36,8 @@ type Source = 'white_noise' | 'pink_noise' | 'song';
 /** The sound each step opens on: noise where hearing every frequency helps, drums everywhere else. */
 const stepSource = (step: number): Source => (step === 1 || step === 2 || step === 4 ? 'white_noise' : 'song');
 /** How much quieter the noise plays than its level in the channel. Its energy never lets up, so at the same meter
- *  reading it measures 11 LU (white) and 8 LU (pink) louder than the drums. This puts both about 4 LU under them. */
-const NOISE_TRIM_DB = { white_noise: -15, pink_noise: -12 };
+ *  reading it measures 11 LU (white) and 8 LU (pink) louder than the drums. This brings both level with them. */
+const NOISE_TRIM_DB = { white_noise: -11, pink_noise: -8 };
 /** The "turn your volume down" note goes away once something has played this visit. */
 let hasPlayed = false;
 
