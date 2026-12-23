@@ -51,15 +51,18 @@ intention and explaining their choices.
 - EQ Wizard clips are pre-cut into `public/eq/` and listed in
   `public/eq/clips.json`. Rebuild with `bun scripts/make-eq-clips.ts`
   (needs ffmpeg) after changing songs or stem trims.
+- Status (Dec 23, 2026): the playthrough fixes, tests, speed work, and classroom
+  feedback (`cleanup-tests-speed`) are merged to main and live. Start new work on a
+  new branch from main.
 - Started in Google AI Studio; its leftover files have been removed.
 
 ## Structure
 - Top tabs, colored like a level meter (green → yellow → orange → red):
   Learn and Mix Console (green), Challenges (yellow), EQ Wizard
-  (orange), Grade Report (red, last).
+  (orange), Turn In (red, last).
 - Challenges sub-tabs: Scenarios, What Changed?, Match the Mix, My Mix
   (more may come).
-- Teachers build an assignment link in Grade Report (`?a=` letters,
+- Teachers build an assignment link in Turn In's Teacher Tools (`?a=` letters,
   `?t=` title, optional `?l=` levels like `f1.2.3~s1.2`; scenario
   numbers there are internal ids, so build links with the builder); nothing is
   stored. Assignable items: Learn, each challenge type,
@@ -68,7 +71,7 @@ intention and explaining their choices.
   hidden from students. An assignment link shows a checklist bar under
   the tabs (one checkbox chip per part, ticked when done, the next one
   highlighted, a "Next: …" button that pulses once the current part is
-  done) and opens on the first part; Grade Report lists what's left.
+  done) and opens on the first part; Turn In lists what's left.
   EQ Wizard marks the "UP NEXT" level and results offer "Next: Level n".
   Grade is an even split across assigned parts
   (weighting may change later).
@@ -106,7 +109,8 @@ intention and explaining their choices.
   FINALIZE MIX locks it for good (no retry, Miles' call), shows the
   answers, and leads to the next mix.
   Kept in `matchRounds` (autosave, and `r` in codes). Older scores have no
-  round and count as finished. Checked but not finalized counts toward the
+  round: they count as finished, but the student can still do the new version, and
+  the better score counts. Checked but not finalized counts toward the
   %, but not as done. The same % shows on the tab and on Turn In
   (`matchGradePct`: 50 + half the match).
 - My Mix: students explain their choices in text (minimum word count).
@@ -134,7 +138,7 @@ Three sections, each 6 levels x 8 questions:
   on the level cards and results; it hides itself if the API is down.
 - Freq Band ID: identify boosted/cut bands in EQ'd music clips with an
   original/altered toggle. Levels 1-4 are 3-band, 5-6 are 5-band with
-  vocabulary like Punch/Boom, Warmth/Mud (250-500 Hz), and Body/Nasal
+  vocabulary like Punch/Boom, Warmth/Mud/Boxiness (250-500 Hz), and Body/Nasal/Honky
   (500 Hz-2 kHz).
 - Freq Tweak: match an example using the app's channel EQ (analog for
   Q1-4, digital for Q5-8). Questions 7-8 change 2 bands. Any moved knob
@@ -193,14 +197,14 @@ Three sections, each 6 levels x 8 questions:
 - Bringing in a code also brings its My Mix, unless this computer's My
   Mix already has work; the message says which happened.
 - Start Fresh has an Undo bar until new work is saved over the old.
-- Grade Report has no "Anti-Tamper" wording and no Class Period/Student
+- Turn In has no "Anti-Tamper" wording and no Class Period/Student
   ID input.
 - Total grade colors: 0-59% red, 60-84% yellow, 85-100% green.
 - Teacher batch grading parses codes (they start with `ML3`) out of a
   pasted whole Google Classroom page (names, returns, other text), like
   SynthLab.
 - The Teacher Grading Desk sits behind a "Teacher Tools" button at the
-  bottom of Grade Report (closed by default, for everyone).
+  bottom of Turn In (closed by default, for everyone).
 - The grading desk opens on a class grid (student rows, one coloured
   cell per level, class average on top); a By Part table and a full
   report per student (with a dropdown to jump between students) too.
@@ -238,10 +242,10 @@ A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
   console once the card scrolls away. Learn pins the lesson card on lg+
   and scrolls the step's spotlighted part of the strip into view.
   Mix Console and My Mix keep all 6 channels.
-- Grade Report ending (done): a "What you did" panel
+- Turn In ending (done): a "What you did" panel
   (`src/utils/workSummary.ts`) lists the student's own work in plain
   sentences (scenarios fixed, best runs, My Mix pans/EQ/FX and the start
-  of their explanation) above the name and GENERATE button; "Score by
+  of their explanation) above the name and GET MY CODE button; "Score by
   part" comes after. The code turns amber "Out of date" once work or
   name changes. Grading harshness has only been tuned in EQ Wizard.
 - Teacher desk stays tucked behind the "Teacher Tools" button.
@@ -259,7 +263,7 @@ A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
 - The assignment bar is neutral; each chip and the "Next" button take
   the colour of the tab that part lives on. The Learn part is called
   "Learn" everywhere (no "Mixer Academy" in the UI).
-- Grade Report shows "x/y done" and the % in neutral until every
+- Turn In shows "x/y done" and the % in neutral until every
   assigned level is done; the red/yellow/green colours apply after.
   "Not finished yet!" is always yellow. Class average shows "—" for
   parts no one has done.
@@ -271,7 +275,7 @@ A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
   `focus:outline-none`. Pulse animations stop under reduced motion.
   Learn shows "Finish TRY IT to continue" beside a grey NEXT.
 - Header (done): LOAD MULTITRACK only on Mix Console; tagline hidden
-  below md; transport hidden on Grade Report and EQ Wizard; header
+  below md; transport hidden on Turn In and EQ Wizard; header
   play/stop hidden on Learn, What Changed? and Match the Mix (they have
   their own PLAY; Space still plays; song menu and scrubber stay). The tab/transport row is one fixed
   height on lg+ (the song menu and scrubber shrink instead of wrapping), so switching tabs never moves the page. Tabs
@@ -292,7 +296,7 @@ A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
 - Phone assignment bar reads "Step 1 of 3: Learn".
 - EQ Wizard's close button says "✕ Quit level" and asks first once an
   answer has been given.
-- EQ Wizard and Grade Report are lazy-loaded (main bundle ~466 kB), then
+- EQ Wizard and Turn In are lazy-loaded (main bundle ~466 kB), then
   prefetched when the browser is idle after page load so the tabs open
   at once.
 - Learn TRY IT (Dec 2026 feedback): a step counts once its control has
