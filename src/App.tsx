@@ -16,7 +16,7 @@ import { WHAT_CHANGED_QUESTIONS, WHAT_CHANGED_SONG_ID } from './utils/whatChange
 import { ChallengeTabs } from './components/ChallengeTabs';
 import { publishMeters, getPlayTime, setPlayTime } from './utils/meterStore';
 import { MatchTheMix } from './components/MatchTheMix';
-import { REFERENCE_PROFILES, ReferenceProfile, buildReferenceMix } from './utils/matchMix';
+import { REFERENCE_PROFILES, ReferenceProfile, MatchRounds, buildReferenceMix, isMatchDone } from './utils/matchMix';
 import { MyMix as MyMixPanel, MY_MIX_MIN_WORDS } from './components/MyMix';
 import { LearnMixer } from './components/LearnMixer';
 import { makeDefaultChannels, makeDefaultMaster } from './utils/mixDefaults';
@@ -47,6 +47,7 @@ type MixState = { channels: ChannelSettings[]; master: MasterSettings };
 
 export default function App() {
   const [currentSongId, setCurrentSongId] = useState<string>(DEFAULT_SONG_ID);
+  const songIdRef = useRef(DEFAULT_SONG_ID); // the same, but right away (a tab switch can change songs twice)
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [songLoad, setSongLoad] = useState<{ loading: boolean; progress: number }>({ loading: false, progress: 0 });
   const [duration, setDuration] = useState<number>(8.0);
@@ -91,6 +92,7 @@ export default function App() {
   const [whatChangedBest, setWhatChangedBest] = useState<number>(0);
   const [whatChangedFinished, setWhatChangedFinished] = useState<boolean>(false);
   const [matchScores, setMatchScores] = useState<Record<string, number>>({});
+  const [matchRounds, setMatchRounds] = useState<MatchRounds>({}); // checked / finalized
   const [learnSteps, setLearnSteps] = useState<number[]>([]);
   const [eqScores, setEqScores] = useState<EqWizardScores>(() => emptyEqScores());
   const [eqMeta, setEqMeta] = useState<EqWizardMeta>(() => emptyEqMeta());
@@ -105,8 +107,8 @@ export default function App() {
   const [matchListening, setMatchListening] = useState<'A' | 'B'>('B');
   const matchWorkRef = useRef<Record<string, MixState>>({});
 
-  // The console as it was before Learn borrowed it (put back on the way out)
-  const beforeLearnRef = useRef<MixState | null>(null);
+  // The console and song as they were before Learn borrowed them (put back on the way out)
+  const beforeLearnRef = useRef<(MixState & { songId: string }) | null>(null);
 
   // My Mix: the student's own creative mix (kept separate so other tabs can't overwrite it)
   const [myMix, setMyMix] = useState<MyMix | null>(null);
@@ -124,12 +126,13 @@ export default function App() {
       whatChangedBest,
       whatChangedFinished,
       matchScores,
+      matchRounds,
       learnSteps,
       eqScores,
       eqMeta,
       myMix
     }),
-    [scenariosCompleted, whatChangedBest, whatChangedFinished, matchScores, learnSteps, eqScores, eqMeta, myMix]
+    [scenariosCompleted, whatChangedBest, whatChangedFinished, matchScores, matchRounds, learnSteps, eqScores, eqMeta, myMix]
   );
   const snapshotRef = useRef(snapshot);
   snapshotRef.current = snapshot;
@@ -229,6 +232,16 @@ export default function App() {
     if (activeTab !== 'eqwizard' && activeTab !== 'grades') audioEngine.ensureSong();
   }, [activeTab]);
 
+  // In Challenges, fetch the open Match the Mix song quietly once the current song is in, so it's (nearly) there
+  // when the student gets to it. Only into the browser's own cache: nothing extra is kept in memory.
+  useEffect(() => {
+    if (!isChallengeTab(activeTab) || songLoad.loading) return;
+    const next = assignedReferences.find(p => !isMatchDone(matchScores, matchRounds, p.id) && p.songId !== songIdRef.current);
+    if (!next) return;
+    const t = window.setTimeout(() => audioEngine.prefetchSong(next.songId), 1500);
+    return () => window.clearTimeout(t);
+  }, [activeTab, songLoad.loading, currentSongId, matchRounds]);
+
   // Initialize engine on mount
   useEffect(() => {
     audioEngine.onLoadProgress = (state) => setSongLoad(state);
@@ -307,6 +320,7 @@ export default function App() {
 
   // Song switching (keeps every knob where it is, renames channels to match the new stems)
   const handleSelectSong = async (songId: string) => {
+    songIdRef.current = songId;
     setCurrentSongId(songId);
     setPlayTime(0);
     const song = BUILTIN_SONGS.find(s => s.id === songId);
@@ -361,7 +375,7 @@ export default function App() {
   // Scenarios are written for Card Game's channel layout (Vocals on Ch 6, etc.).
   const handleApplyScenarioState = (setup: ScenarioItem['setupState']) => {
     const songId = setup.songId || DEFAULT_SONG_ID;
-    if (songId !== currentSongId) {
+    if (songId !== songIdRef.current) {
       handleSelectSong(songId);
     }
 
@@ -384,7 +398,7 @@ export default function App() {
     if (matchProfileId) {
       matchWorkRef.current[matchProfileId] = { channels: channelsRef.current, master: masterRef.current };
     }
-    if (profile.songId !== currentSongId) {
+    if (profile.songId !== songIdRef.current) {
       handleSelectSong(profile.songId);
     }
     const saved = matchWorkRef.current[profile.id];
@@ -412,13 +426,13 @@ export default function App() {
   // ---------- My Mix ----------
   const openMyMix = () => {
     if (myMix) {
-      if (myMix.songId !== currentSongId) handleSelectSong(myMix.songId);
+      if (myMix.songId !== songIdRef.current) handleSelectSong(myMix.songId);
       loadMixIntoConsole({ channels: myMix.channels, master: myMix.master });
     } else {
       // A new My Mix shouldn't inherit the song another challenge picked (Match the Mix, What Changed?):
       // start on the default song; the student can still pick another from the song menu.
-      const songId = activeTab === 'match' || activeTab === 'whatchanged' ? DEFAULT_SONG_ID : currentSongId;
-      if (songId !== currentSongId) handleSelectSong(songId);
+      const songId = activeTab === 'match' || activeTab === 'whatchanged' ? DEFAULT_SONG_ID : songIdRef.current;
+      if (songId !== songIdRef.current) handleSelectSong(songId);
       const fresh = { channels: makeDefaultChannels(songId), master: makeDefaultMaster() };
       loadMixIntoConsole(fresh);
       setMyMix({ songId, ...fresh, explanation: '' });
@@ -434,7 +448,7 @@ export default function App() {
   // Teacher: listen to a student's submitted My Mix
   const handleListenToStudentMix = (mix: MyMix) => {
     if (isPlaying) handlePause();
-    if (mix.songId !== currentSongId) handleSelectSong(mix.songId);
+    if (mix.songId !== songIdRef.current) handleSelectSong(mix.songId);
     loadMixIntoConsole({ channels: mix.channels, master: mix.master });
     setActiveTab('console');
   };
@@ -456,6 +470,11 @@ export default function App() {
       setWhatChangedFinished(true);
     }
     setMatchScores((prev) => maxMerge(prev, sc.matchScores));
+    setMatchRounds((prev) => {
+      const out = { ...prev };
+      for (const [id, r] of Object.entries(sc.matchRounds ?? {})) if (!out[id] || r.final) out[id] = r;
+      return out;
+    });
     if (sc.learnSteps?.length) setLearnSteps((prev) => [...new Set([...prev, ...sc.learnSteps!])].sort((a, b) => a - b));
     if (sc.eqWizard) {
       const eq = sc.eqWizard;
@@ -492,13 +511,14 @@ export default function App() {
     setWhatChangedBest(saved.whatChangedBest);
     setWhatChangedFinished(saved.whatChangedFinished);
     setMatchScores(saved.matchScores);
+    setMatchRounds(saved.matchRounds);
     setLearnSteps(saved.learnSteps);
     setEqScores(saved.eqScores);
     setEqMeta(saved.eqMeta);
     setMyMix(saved.myMix);
     // An assignment link can open straight onto My Mix: put the restored mix on the console
     if (saved.myMix && activeTab === 'mymix') {
-      if (saved.myMix.songId !== currentSongId) handleSelectSong(saved.myMix.songId);
+      if (saved.myMix.songId !== songIdRef.current) handleSelectSong(saved.myMix.songId);
       loadMixIntoConsole({ channels: saved.myMix.channels, master: saved.myMix.master });
     }
     setSavedAt(restoreOffer.savedAt);
@@ -542,33 +562,37 @@ export default function App() {
       setMatchListening('B');
     }
     if (activeTab === 'learn') {
-      // Learn loads test noise into Channel 1; put the real song back
-      audioEngine.loadSong(currentSongId);
-      // Learn has its own console, so its practice moves (SOLO left on, a panned channel...) stay in Learn
-      const fresh = makeDefaultChannels(currentSongId);
+      // Learn has its own console and song, so its practice moves (SOLO left on, a panned channel...) stay in Learn
       const before = beforeLearnRef.current;
-      loadMixIntoConsole({
-        // Keep the current song's names, in case the song was changed during Learn
-        channels: before ? before.channels.map((c, i) => ({ ...c, name: fresh[i]?.name ?? c.name, type: fresh[i]?.type ?? c.type })) : fresh,
-        master: before?.master ?? makeDefaultMaster()
-      });
       beforeLearnRef.current = null;
+      loadMixIntoConsole(before ?? { channels: makeDefaultChannels(DEFAULT_SONG_ID), master: makeDefaultMaster() });
+      // Back to the song from before. This also drops Learn's test noise, so it runs even when the song is the same.
+      // Tabs that pick their own song skip straight to it, to save a download.
+      const ownSong =
+        tab === 'scenarios' ? DEFAULT_SONG_ID
+        : tab === 'whatchanged' ? WHAT_CHANGED_SONG_ID
+        : tab === 'match' ? (assignedReferences.find(p => p.id === matchProfileId) || assignedReferences[0] || REFERENCE_PROFILES[0]).songId
+        : tab === 'mymix' && myMix ? myMix.songId
+        : before?.songId ?? DEFAULT_SONG_ID;
+      handleSelectSong(ownSong);
     }
 
     // Entering a tab
     if (tab === 'learn') {
-      beforeLearnRef.current = { channels: channelsRef.current, master: masterRef.current };
-      loadMixIntoConsole({ channels: makeDefaultChannels(currentSongId), master: makeDefaultMaster() });
+      // Learn is written around Card Game's drums, whatever song was open
+      beforeLearnRef.current = { channels: channelsRef.current, master: masterRef.current, songId: songIdRef.current };
+      if (songIdRef.current !== DEFAULT_SONG_ID) handleSelectSong(DEFAULT_SONG_ID);
+      loadMixIntoConsole({ channels: makeDefaultChannels(DEFAULT_SONG_ID), master: makeDefaultMaster() });
     } else if (tab === 'scenarios') {
       // Set the problem up before the screen opens. Otherwise the console from the last tab gets checked
       // first, and guitars already panned apart "solve" the first scenario on their own.
       handleApplyScenarioState((SCENARIOS.find(s => s.id === activeScenarioId) || SCENARIOS[0]).setupState);
     } else if (tab === 'whatchanged') {
-      if (currentSongId !== WHAT_CHANGED_SONG_ID) handleSelectSong(WHAT_CHANGED_SONG_ID);
+      if (songIdRef.current !== WHAT_CHANGED_SONG_ID) handleSelectSong(WHAT_CHANGED_SONG_ID);
     } else if (tab === 'match') {
       const profile = assignedReferences.find(p => p.id === matchProfileId) || assignedReferences[0] || REFERENCE_PROFILES[0];
       const saved = matchWorkRef.current[profile.id];
-      if (profile.songId !== currentSongId) handleSelectSong(profile.songId);
+      if (profile.songId !== songIdRef.current) handleSelectSong(profile.songId);
       loadMixIntoConsole(saved || { channels: makeDefaultChannels(profile.songId), master: makeDefaultMaster() });
       setMatchProfileId(profile.id);
       setMatchListening('B');
@@ -614,7 +638,7 @@ export default function App() {
             tab === 'scenarios'
               ? counted(assignedScenarios.filter(sc => (scenariosCompleted[sc.id] || 0) >= 100).length, assignedScenarios.length)
               : tab === 'match'
-                ? counted(assignedReferences.filter(p => matchScores[p.id] !== undefined).length, assignedReferences.length)
+                ? counted(assignedReferences.filter(p => isMatchDone(matchScores, matchRounds, p.id)).length, assignedReferences.length)
                 : tab === 'whatchanged'
                   ? { done: whatChangedFinished }
                   : { done: myMixWords >= MY_MIX_MIN_WORDS };
@@ -624,6 +648,12 @@ export default function App() {
       ];
   // Learn's last button: the next unfinished assigned part (or Turn In), when there is an assignment.
   const nextAfterLearn = assignmentSteps.find(st => st.id !== 'learn' && !st.done) ?? null;
+
+  // After the last Match the Mix reference: the next unfinished assigned part, or My Mix.
+  const nextPart = assignmentSteps.find(st => st.id !== 'match' && !st.done);
+  const nextAfterMatch = nextPart
+    ? { label: nextPart.short, go: nextPart.go }
+    : showAssignment ? undefined : { label: 'My Mix', go: () => handleSelectTab('mymix') };
 
   // An assignment link opens straight onto its first part (Learn first, when it's assigned).
   // Without an assignment, open on Learn. (Done here, after the audio engine starts, so Learn's
@@ -675,9 +705,6 @@ export default function App() {
               {title}
             </span>
           </div>
-          <span className="text-[11px] font-mono text-zinc-400">
-            Live Audio Console ({consoleView === 'analog' ? 'Mackie ProFX Analog' : 'Digital Touch Console'})
-          </span>
         </div>
       )}
       {consoleView === 'analog' ? (
@@ -761,8 +788,8 @@ export default function App() {
                 done: whatChangedFinished
               },
               match: {
-                text: `${assignedReferences.filter(p => matchScores[p.id] !== undefined).length}/${assignedReferences.length} tried`,
-                done: assignedReferences.every(p => matchScores[p.id] !== undefined)
+                text: `${assignedReferences.filter(p => isMatchDone(matchScores, matchRounds, p.id)).length}/${assignedReferences.length} done`,
+                done: assignedReferences.every(p => isMatchDone(matchScores, matchRounds, p.id))
               },
               mymix: (() => {
                 const words = myMix?.explanation.trim() ? myMix.explanation.trim().split(/\s+/).length : 0;
@@ -773,7 +800,7 @@ export default function App() {
           />
         )}
 
-        {/* LEARN (MIXER ACADEMY) */}
+        {/* LEARN */}
         {activeTab === 'learn' && (
           <div className="w-full flex flex-col items-center">
             <LearnMixer
@@ -871,14 +898,25 @@ export default function App() {
               activeProfileId={matchProfileId}
               listening={matchListening}
               isPlaying={isPlaying}
+              songLoading={songLoad.loading}
+              songLoadProgress={songLoad.progress}
               matchScores={matchScores}
+              matchRounds={matchRounds}
               profiles={assignedReferences}
               onStartProfile={openMatchProfile}
-              onTryAgain={restartMatchProfile}
+              onStartOver={restartMatchProfile}
               onListen={handleMatchListen}
               onPlay={handlePlay}
               onPause={handlePause}
-              onSaveMatchScore={(id, pct) => setMatchScores(prev => ({ ...prev, [id]: Math.max(prev[id] || 0, pct) }))}
+              onCheck={(id, score) => {
+                setMatchScores(prev => ({ ...prev, [id]: Math.max(prev[id] || 0, score) }));
+                setMatchRounds(prev => ({ ...prev, [id]: { check: score, final: false } }));
+              }}
+              onFinalize={(id, score) => {
+                setMatchScores(prev => ({ ...prev, [id]: Math.max(prev[id] || 0, score) }));
+                setMatchRounds(prev => ({ ...prev, [id]: { check: prev[id]?.check ?? score, final: true } }));
+              }}
+              nextPart={nextAfterMatch}
             />
             {renderConsoleBay("Your Mix (B) — Match the Reference by Ear", true)}
           </div>
@@ -939,6 +977,7 @@ export default function App() {
             whatChangedBest={whatChangedBest}
             whatChangedFinished={whatChangedFinished}
             matchScores={matchScores}
+            matchRounds={matchRounds}
             learnSteps={learnSteps}
             myMix={myMix}
             eqScores={eqScores}

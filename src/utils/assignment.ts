@@ -1,6 +1,6 @@
 import { ChallengeTabId, EqSectionId, EQ_LEVELS, LEARN_STEPS, MyMix, StudentSubmission } from '../types/audio';
 import { SCENARIOS } from './scenarios';
-import { REFERENCE_PROFILES } from './matchMix';
+import { REFERENCE_PROFILES, isMatchDone, matchGradePct } from './matchMix';
 import { WHAT_CHANGED_QUESTIONS, whatChangedPct } from './whatChanged';
 import { MY_MIX_MIN_WORDS } from '../components/MyMix';
 import { summarizeMixChanges } from './mixChanges';
@@ -181,8 +181,6 @@ const avgDone = (levels: LevelResult[]) => {
   return done.length ? Math.round(done.reduce((a, l) => a + (l.pct as number), 0) / done.length) : 0;
 };
 
-/** Match the Mix level: 50% for trying a reference plus half its best match score. */
-const matchLevelPct = (best: number) => Math.round(50 + best / 2);
 
 /**
  * Each assigned part is scored 0-100 from the levels the student has done (levels not done yet don't count
@@ -251,16 +249,18 @@ export function computeGrade(
       case 'match': {
         const levels: LevelResult[] =
           scores.matchScores.legacy !== undefined
-            ? [{ id: 'legacy', label: 'Older code', pct: matchLevelPct(scores.matchScores.legacy) }]
+            ? [{ id: 'legacy', label: 'Older code', pct: matchGradePct(scores.matchScores.legacy) }]
             : assignedLevels(assignment, 'match').map((l) => ({
                 ...l,
-                pct: scores.matchScores[l.id] !== undefined ? matchLevelPct(scores.matchScores[l.id]) : null
+                pct: scores.matchScores[l.id] !== undefined ? matchGradePct(scores.matchScores[l.id]) : null
               }));
-        const tried = levels.filter((l) => l.pct !== null);
-        const rawAvg = tried.length
-          ? Math.round(tried.reduce((a, l) => a + (scores.matchScores.legacy ?? scores.matchScores[l.id] ?? 0), 0) / tried.length)
-          : 0;
-        parts.push(levelPart('match', item.label, levels, ` · ${rawAvg}% average match`));
+        // A mix that was checked but not finalized counts with its check score, but isn't "done" yet
+        const open = levels.filter((l) => l.pct !== null && l.id !== 'legacy' && !isMatchDone(scores.matchScores, scores.matchRounds, l.id));
+        for (const l of open) l.label += ' (not finalized)';
+        const p = levelPart('match', item.label, levels);
+        p.done -= open.length;
+        p.detail = `${p.done}/${p.total} done`;
+        parts.push(p);
         break;
       }
       case 'freqid':

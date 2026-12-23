@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import type { MatchRounds } from '../utils/matchMix';
 import { AssignmentStep, ReportSteps } from './AssignmentBar';
 import { ChannelSettings, MasterSettings, MyMix, StudentSubmission, EqWizardScores, EqWizardMeta, LEARN_STEPS } from '../types/audio';
 import { BUILTIN_SONGS } from '../audio/songs';
@@ -20,6 +21,7 @@ interface GradeReportProps {
   whatChangedBest: number;
   whatChangedFinished: boolean;
   matchScores: Record<string, number>;
+  matchRounds: MatchRounds;
   learnSteps: number[];
   myMix: MyMix | null;
   eqScores: EqWizardScores;
@@ -223,6 +225,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
   whatChangedBest,
   whatChangedFinished,
   matchScores,
+  matchRounds,
   learnSteps,
   myMix,
   eqScores,
@@ -256,13 +259,13 @@ export const GradeReport: React.FC<GradeReportProps> = ({
   const [previewSubmission, setPreviewSubmission] = useState<StudentSubmission | null>(null);
   const [copiedReportText, setCopiedReportText] = useState<boolean>(false);
 
-  const myScores = { scenarios: scenariosCompleted, whatChanged: whatChangedBest, whatChangedDone: whatChangedFinished, matchScores, learnCompleted, learnSteps, totalPercentage: 0, eqWizard: eqScores, eqMeta };
+  const myScores = { scenarios: scenariosCompleted, whatChanged: whatChangedBest, whatChangedDone: whatChangedFinished, matchScores, matchRounds, learnCompleted, learnSteps, totalPercentage: 0, eqWizard: eqScores, eqMeta };
   const myGrade = computeGrade(myScores, myMix, assignment);
   const compositeGrade = myGrade.total;
   const assigned = (item: AssignmentItem) => assignment.items.includes(item);
   const workLines = workSummary(myGrade.parts, { whatChangedBest, myMix: assigned('mymix') ? myMix : null });
   // The code is a snapshot: once the student does more (or changes their name), say it's out of date.
-  const workKey = JSON.stringify([studentName.trim(), scenariosCompleted, whatChangedBest, whatChangedFinished, matchScores, learnSteps, eqScores, assigned('mymix') ? myMix : null]);
+  const workKey = JSON.stringify([studentName.trim(), scenariosCompleted, whatChangedBest, whatChangedFinished, matchScores, matchRounds, learnSteps, eqScores, assigned('mymix') ? myMix : null]);
   const [codeKey, setCodeKey] = useKept('turnin:codeKey', '');
   const codeIsStale = !!generatedCode && codeKey !== workKey;
 
@@ -295,6 +298,7 @@ export const GradeReport: React.FC<GradeReportProps> = ({
       whatChanged: whatChangedBest,
       whatChangedDone: whatChangedFinished,
       matchScores,
+      matchRounds,
       learnCompleted,
       learnSteps,
       totalPercentage: compositeGrade,

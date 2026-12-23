@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SCENARIOS, checkScenario } from '../src/utils/scenarios';
-import { REFERENCE_PROFILES, buildReferenceMix, matchScore } from '../src/utils/matchMix';
+import { REFERENCE_PROFILES, buildReferenceMix, finalMatchScore, judgeMatch, matchScore } from '../src/utils/matchMix';
 import { WHAT_CHANGED_QUESTIONS, WHAT_CHANGED_SONG_ID, buildQuestionMixes, generateQuestions, isCorrect } from '../src/utils/whatChanged';
 import { makeDefaultChannels, makeDefaultMaster } from '../src/utils/mixDefaults';
 import { ChannelSettings, MasterSettings } from '../src/types/audio';
@@ -52,4 +52,39 @@ test('What Changed?: one right answer, a real change, and no giveaway', () => {
       assert.notDeepEqual(after.channels[q.channelIdx], before.channels[q.channelIdx]);
     }
   }
+});
+
+test('Match the Mix: a few big changes, mostly panning, with EQ only where that part has sound', () => {
+  for (const p of REFERENCE_PROFILES) {
+    const n = (k: string) => p.changes.filter((c) => c.kind === k).length;
+    assert.ok(p.changes.length <= 6, p.name);
+    assert.ok(n('pan') >= 3 && n('pan') > n('eqLow') + n('eqHigh'), p.name);
+    for (const c of p.changes) {
+      if (c.kind === 'pan') assert.ok(Math.abs(c.value) >= 0.4, p.name);
+      if (c.kind === 'fader') assert.ok(Math.abs(c.value) >= 5, p.name);
+      if (c.kind === 'eqLow' || c.kind === 'eqHigh') {
+        assert.ok(Math.abs(c.value) >= 8, p.name);
+        assert.ok(p.audibleEq.some((e) => e.channelId === c.channelId && e.kind === c.kind), `${p.name}: EQ nobody can hear`);
+      }
+    }
+  }
+});
+
+test('Match the Mix: faders count by balance, and only moves you can hear cost points', () => {
+  for (const p of REFERENCE_PROFILES) {
+    const ref = buildReferenceMix(p).channels;
+    assert.equal(matchScore(p, ref.map((c) => ({ ...c, faderLevel: c.faderLevel - 3 }))), 100, `${p.name}: all faders 3 dB down`);
+    const hears = (id: number) => p.audibleEq.some((e) => e.channelId === id && e.kind === 'eqLow');
+    assert.equal(matchScore(p, ref.map((c) => (hears(c.id) ? c : { ...c, eqLow: -12 }))), 100, `${p.name}: LOW cut on parts with no lows`);
+    assert.ok(matchScore(p, ref.map((c) => ({ ...c, pan: 1 }))) < 80, `${p.name}: everything hard right`);
+    assert.ok(matchScore(p, ref.map((c) => ({ ...c, mute: true }))) === 0, `${p.name}: all muted`);
+  }
+});
+
+test('Match the Mix: work after the check earns 75%, and never lowers the score', () => {
+  assert.equal(finalMatchScore(100, 60), 90);
+  assert.equal(finalMatchScore(60, 60), 60);
+  assert.equal(finalMatchScore(20, 60), 60);
+  const p = REFERENCE_PROFILES[0];
+  assert.equal(judgeMatch(p, buildReferenceMix(p).channels).changes.filter((c) => c.right).length, p.changes.length);
 });

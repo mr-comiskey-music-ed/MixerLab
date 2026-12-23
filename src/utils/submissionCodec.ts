@@ -93,6 +93,8 @@ export function packSubmission(sub: StudentSubmission): Record<string, unknown> 
   if (Object.keys(sub.scores.scenarios).length) out.s = sub.scores.scenarios;
   if (sub.scores.whatChanged || sub.scores.whatChangedDone) out.w = sub.scores.whatChanged;
   if (Object.keys(sub.scores.matchScores).length) out.m = sub.scores.matchScores;
+  const rounds = Object.entries(sub.scores.matchRounds ?? {});
+  if (rounds.length) out.r = Object.fromEntries(rounds.map(([id, r]) => [id, [r.check, r.final ? 1 : 0]]));
   // Learn: the list of finished steps. (Older codes wrote 1 for "all done".)
   if (sub.scores.learnSteps?.length) out.l = sub.scores.learnSteps;
   else if (sub.scores.learnCompleted) out.l = 1;
@@ -172,6 +174,13 @@ function unpackEq(q: any): EqWizardScores {
   return out;
 }
 
+function unpackRounds(r: unknown): StudentSubmission['scores']['matchRounds'] {
+  if (!r || typeof r !== 'object') return undefined;
+  return Object.fromEntries(
+    Object.entries(r).filter(([, v]) => Array.isArray(v)).map(([id, v]) => [id, { check: Number(v[0]) || 0, final: v[1] === 1 }])
+  );
+}
+
 function unpackLearn(l: unknown): number[] | undefined {
   if (Array.isArray(l)) return l.map(Number).filter((n) => Number.isInteger(n) && n >= 1 && n <= LEARN_STEPS);
   if (l === 1) return Array.from({ length: LEARN_STEPS }, (_, i) => i + 1);
@@ -200,6 +209,7 @@ export function unpackSubmission(packed: Record<string, any>): StudentSubmission
       whatChanged: Number(packed.w) || 0,
       whatChangedDone: packed.w !== undefined,
       matchScores: packed.m || {},
+      matchRounds: unpackRounds(packed.r),
       learnCompleted: (learnSteps?.length ?? 0) >= LEARN_STEPS,
       learnSteps,
       totalPercentage: Number(packed.g) || 0,

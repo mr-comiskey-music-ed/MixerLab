@@ -1,5 +1,6 @@
 import { ChannelSettings, MasterSettings, MyMix, EqWizardScores, EqWizardMeta, EQ_LEVELS, LEARN_STEPS, emptyEqScores, emptyEqMeta } from '../types/audio';
 import { BUILTIN_SONGS } from '../audio/songs';
+import type { MatchRounds } from './matchMix';
 import { CHANNEL_DEFAULTS, makeDefaultChannels, makeDefaultMaster } from './mixDefaults';
 
 /**
@@ -13,6 +14,7 @@ export interface WorkSnapshot {
   whatChangedBest: number;
   whatChangedFinished: boolean;
   matchScores: Record<string, number>;
+  matchRounds: MatchRounds; // checked / finalized, so a reload can't buy a second check
   learnSteps: number[]; // Mixer Academy steps finished (1-based)
   eqScores: EqWizardScores;
   eqMeta: EqWizardMeta;
@@ -102,6 +104,10 @@ function cleanSnapshot(raw: unknown): WorkSnapshot | null {
   if (isObj(raw.matchScores)) {
     for (const [k, v] of Object.entries(raw.matchScores)) matchScores[k] = clampNum(v, 0, 100, 0);
   }
+  const matchRounds: MatchRounds = {};
+  if (isObj(raw.matchRounds)) {
+    for (const [k, v] of Object.entries(raw.matchRounds)) if (isObj(v)) matchRounds[k] = { check: clampNum(v.check, 0, 100, 0), final: v.final === true };
+  }
   // Saves from before steps were tracked only knew "all done"
   let learnSteps: number[] = [];
   if (Array.isArray(raw.learnSteps)) {
@@ -114,6 +120,7 @@ function cleanSnapshot(raw: unknown): WorkSnapshot | null {
     whatChangedBest: clampNum(raw.whatChangedBest, 0, 100, 0),
     whatChangedFinished: raw.whatChangedFinished === true,
     matchScores,
+    matchRounds,
     learnSteps,
     eqScores: cleanEqScores(raw.eqScores),
     eqMeta: cleanEqMeta(raw.eqMeta),

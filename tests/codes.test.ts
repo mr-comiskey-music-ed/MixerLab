@@ -22,6 +22,7 @@ const work: StudentSubmission = {
     whatChanged: 0,
     whatChangedDone: true,
     matchScores: { ref_free: 71 },
+    matchRounds: { ref_free: { check: 60, final: true }, ref_rock: { check: 30, final: false } },
     learnCompleted: false,
     learnSteps: [1, 2, 3],
     totalPercentage: 0,
@@ -59,6 +60,7 @@ test('everything a student did survives the trip through a code', async () => {
   assert.equal(assignment?.title, 'Unit 2');
   assert.deepEqual(scores.scenarios, work.scores.scenarios);
   assert.deepEqual(scores.matchScores, work.scores.matchScores);
+  assert.deepEqual(scores.matchRounds, work.scores.matchRounds);
   assert.deepEqual(scores.learnSteps, [1, 2, 3]);
   assert.equal(scores.whatChangedDone, true, 'a finished What Changed? with 0 right must still count as finished');
   assert.deepEqual(scores.eqWizard, eq);

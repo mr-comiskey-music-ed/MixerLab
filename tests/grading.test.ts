@@ -66,3 +66,10 @@ test('an assignment link keeps exactly what the teacher picked, and only that is
   assert.equal(part(g, 'scenarios').detail, '1/2 done');
   assert.equal(g.totalCount, 3);
 });
+
+test('a mix that was checked but not finalized counts with its check score, but is not done', () => {
+  const scores = { matchScores: { ref_free: 60, ref_rock: 80 }, matchRounds: { ref_free: { check: 60, final: false }, ref_rock: { check: 70, final: true } } };
+  const m = part(grade(scores), 'match');
+  assert.equal(m.detail, '1/3 done');
+  assert.equal(m.percent, 85); // 80 and 90
+});

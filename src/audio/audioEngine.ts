@@ -21,6 +21,7 @@ export interface ChannelNodes {
   aux1Send: GainNode;
   muteGain: GainNode;
   soloGain: GainNode;
+  testTrim: GainNode;
   panner: StereoPannerNode;
   channelFader: GainNode;
   postFadeTap: GainNode;
@@ -34,7 +35,7 @@ export interface ChannelNodes {
 
 /**
  * One-knob compressor curve. A single 0-100 knob sets threshold and ratio
- * together, the way compact mixers (Mackie ProFX, Yamaha MG) do it. Turning the
+ * together, the way compact mixers do it. Turning the
  * knob up lowers the THRESHOLD and raises the RATIO, so more of the signal gets
  * squashed, and harder. Like real hardware, the threshold is fixed, so a quiet
  * channel (low GAIN) needs more knob before the light comes on.
@@ -520,7 +521,7 @@ export class AudioEngine {
       const phaseGain = this.ctx.createGain();
       phaseGain.gain.value = 1.0;
 
-      // One-knob compressor (sits after the preamp/low cut, before the EQ — like the Mackie ProFX)
+      // One-knob compressor (sits after the preamp/low cut, before the EQ)
       const compressor = this.ctx.createDynamicsCompressor();
       const offCurve = compCurve(0);
       compressor.threshold.value = offCurve.threshold;
@@ -588,6 +589,9 @@ export class AudioEngine {
         fxSend.connect(this.fxBusGain);
       }
 
+      // Learn's test noise is turned down (and faded in) here, after PEAK and COMP have seen its full level
+      const testTrim = this.ctx.createGain();
+
       const postFaderOut = this.ctx.createGain();
       postFaderOut.gain.value = 1.0;
 
@@ -629,7 +633,8 @@ export class AudioEngine {
       // Main signal path: preFadeTap -> muteGain -> soloGain -> panner -> channelFader
       preFadeTap.connect(muteGain);
       muteGain.connect(soloGain);
-      soloGain.connect(panner);
+      soloGain.connect(testTrim);
+      testTrim.connect(panner);
       panner.connect(channelFader);
       channelFader.connect(postFadeTap);
 
@@ -658,6 +663,7 @@ export class AudioEngine {
         aux1Send,
         muteGain,
         soloGain,
+        testTrim,
         panner,
         channelFader,
         postFadeTap,
@@ -833,7 +839,10 @@ export class AudioEngine {
   public async loadSong(songId: string, keepCustomStems = false): Promise<AudioBuffer[]> {
     if (!this.ctx) this.init();
     this.currentSongId = songId;
-    if (!keepCustomStems) this.customStems.clear(); // a new song request drops any test signal (Learn reloads its own)
+    if (!keepCustomStems) {
+      this.customStems.clear();
+      this.testTrims.clear();
+    } // a new song request drops any test signal (Learn reloads its own)
     const wasPlaying = this.isPlaying;
     if (wasPlaying) {
       this.stop();
@@ -891,8 +900,9 @@ export class AudioEngine {
     }
   }
 
-  public loadCustomStem(channelIndex: number, audioBuffer: AudioBuffer) {
+  public loadCustomStem(channelIndex: number, audioBuffer: AudioBuffer, isTestSignal = false) {
     if (channelIndex < 0 || channelIndex >= 6) return;
+    if (!isTestSignal) this.testTrims.delete(channelIndex);
     // Copy first so the cached song buffers stay untouched (Learn loads test noise here)
     this.stemBuffers = [...this.stemBuffers];
     this.stemBuffers[channelIndex] = audioBuffer;
@@ -903,6 +913,49 @@ export class AudioEngine {
     if (this.isPlaying) {
       this.stop();
       this.play();
+    }
+  }
+
+  // Trim for a loud test signal (Learn's noise), per channel. It fades in over 2 seconds every time it starts,
+  // so it never jumps out at a student wearing headphones.
+  private testTrims = new Map<number, number>();
+  private static readonly TEST_FADE_SEC = 2;
+
+  /** Load test noise that plays `trimDb` quieter than its own level, after the channel's PEAK light and compressor. */
+  public loadTestSignal(channelIndex: number, buffer: AudioBuffer, trimDb: number) {
+    this.testTrims.set(channelIndex, Math.pow(10, trimDb / 20));
+    this.loadCustomStem(channelIndex, buffer, true);
+  }
+
+  private startTestFades() {
+    const now = this.ctx!.currentTime;
+    this.channels.forEach((ch, i) => {
+      const g = ch.testTrim.gain;
+      const trim = this.testTrims.get(i);
+      g.cancelScheduledValues(now);
+      if (trim === undefined) {
+        g.setValueAtTime(1, now);
+        return;
+      }
+      g.setValueAtTime(0, now);
+      g.linearRampToValueAtTime(trim / 4, now + AudioEngine.TEST_FADE_SEC / 2);
+      g.linearRampToValueAtTime(trim, now + AudioEngine.TEST_FADE_SEC);
+    });
+  }
+
+  /** Fetch a song's files into the browser's cache without decoding them, so opening it later is quick. */
+  private prefetched = new Set<string>();
+  public async prefetchSong(songId: string) {
+    if (this.prefetched.has(songId) || this.cachedSongBuffers.has(songId) || this.pendingSongLoads.has(songId)) return;
+    this.prefetched.add(songId);
+    for (const stem of BUILTIN_SONGS.find((s) => s.id === songId)?.stems ?? []) {
+      if (!stem.url) continue;
+      try {
+        await (await fetch(encodeURI(stem.url), { priority: 'low' } as RequestInit)).arrayBuffer();
+      } catch {
+        this.prefetched.delete(songId);
+        return; // no harm done: the song downloads when it's opened
+      }
     }
   }
 
@@ -923,6 +976,7 @@ export class AudioEngine {
     this.isPlaying = true;
     this.refreshScreech();
     this.updateSoloState();
+    this.startTestFades();
 
     for (let i = 0; i < 6; i++) {
       if (this.isolatedChannel !== null && i !== this.isolatedChannel) {

@@ -6,7 +6,7 @@ import { makeDefaultChannels, makeDefaultMaster } from '../src/utils/mixDefaults
 
 const KEY = 'mixerlab:v1:autosave';
 const blank = (): WorkSnapshot => ({
-  scenarios: {}, whatChangedBest: 0, whatChangedFinished: false, matchScores: {}, learnSteps: [], eqScores: emptyEqScores(), eqMeta: emptyEqMeta(), myMix: null
+  scenarios: {}, whatChangedBest: 0, whatChangedFinished: false, matchScores: {}, matchRounds: {}, learnSteps: [], eqScores: emptyEqScores(), eqMeta: emptyEqMeta(), myMix: null
 });
 
 test('work comes back exactly as it was saved', () => {
@@ -17,7 +17,7 @@ test('work comes back exactly as it was saved', () => {
   channels[3].mute = true;
   const master = { ...makeDefaultMaster(), fxType: 'hall' as const, geqMode: '10' as const, geq10: [0, 1, 2, 3, 4, 5, 4, 3, 2, 1] };
   const snap: WorkSnapshot = {
-    ...blank(), scenarios: { 2: 100 }, whatChangedBest: 5, whatChangedFinished: true, matchScores: { ref_rock: 44 }, learnSteps: [1, 2], eqScores: eq,
+    ...blank(), scenarios: { 2: 100 }, whatChangedBest: 5, whatChangedFinished: true, matchScores: { ref_rock: 44 }, matchRounds: { ref_rock: { check: 40, final: true } }, learnSteps: [1, 2], eqScores: eq,
     myMix: { songId: 'song2', channels, master, explanation: 'my own words' }
   };
   assert.equal(writeSaved(snap), true);

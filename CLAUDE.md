@@ -44,7 +44,10 @@ intention and explaining their choices.
   the graphic EQ in use is connected, and songs download only when a tab
   that plays them opens (`ensureSong`). At most 2 songs stay in memory.
   `vercel.json` lets browsers keep the audio for a day.
-- Songs: `src/audio/songs.ts`; stems in `public/audio/`.
+- Songs: `src/audio/songs.ts`; stems in `public/audio/`. MP3 VBR quality 3
+  (20 MB in all, was 51), re-made Dec 2026 to the exact same length and
+  start so loops stay tight; the 320 kbps originals are in git history.
+  Challenges quietly fetches the next Match the Mix song (`prefetchSong`).
 - EQ Wizard clips are pre-cut into `public/eq/` and listed in
   `public/eq/clips.json`. Rebuild with `bun scripts/make-eq-clips.ts`
   (needs ffmpeg) after changing songs or stem trims.
@@ -91,10 +94,32 @@ intention and explaining their choices.
   before its screen shows, or the student's own mix could solve it.
 - Match the Mix: blind A/B (switch hidden reference A vs own mix B).
   Three references: Free, Give My Heart, Summertime. More may come.
-  Scores are rescaled so an untouched console is 0% (`matchScore`).
+  Each has only 6 big changes (3 pans, 2 volumes, 1 EQ), mostly panning,
+  and students are told how many of each (Miles' call, Dec 2026). EQ goes
+  only where that part really has sound (`audibleEq`, measured from the
+  stems) and avoids LOW, which Chromebook speakers can't play. Each
+  change is worth the same; faders count by balance; stray moves cost
+  points only if you can hear them (`judgeMatch`).
+- Match the Mix rounds (like 3D Mix Lab): one CHECK MY MATCH (score plus
+  "Panning: 1 of 3 right", no part names), then keep working at 75%
+  (`KEEP_WORKING_SHARE`; the score never drops below the check), then
+  FINALIZE MIX locks it, shows the answers, and leads to the next mix.
+  Kept in `matchRounds` (autosave, and `r` in codes). Older scores have no
+  round and count as finished. Checked but not finalized counts toward the
+  %, but not as done. The same % shows on the tab and on Turn In
+  (`matchGradePct`: 50 + half the match).
 - My Mix: students explain their choices in text (minimum word count).
 - Learn has its own console: the student's mix is put aside and comes
   back when they leave. Its SOLO step plays the whole band.
+- Learn always uses Card Game, whatever song was open, and puts that song
+  back afterwards. Every step opens on a clean channel and its own sound:
+  white noise on steps 1, 2, and 4, drums on the rest (`goToStep`,
+  `stepSource`). Step 5 starts with FX RETURN all the way down and needs
+  FX and FX RETURN both up; step 10 needs LOW, MID, and HIGH all moved.
+- Learn's noise is turned down after the channel (`loadTestSignal`), so
+  PEAK and COMP still react, and plays about 4 LU under the drums. It
+  fades in over 2 s every time. A "Turn your volume down first" note shows
+  until something has played.
 - Pan reads L/R 0-64 everywhere, like the knob.
 - One-knob orange compressor under the gain knob with an
   off/green/yellow/red light, with its own Learn step.
@@ -186,6 +211,7 @@ Three sections, each 6 levels x 8 questions:
   it raises the bar but can't stop a determined cheater.
 
 ## Design
+- No makes or models (Mackie, SM58, ...) anywhere students can see.
 - Teal is dropped as an accent. Level-meter colors (green, yellow,
   orange, red) are the primary colors. Don't use red/green where text
   could read as correct/incorrect. Teal is fine on the MID SWEEP / MID
@@ -246,8 +272,8 @@ A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
 - Header (done): LOAD MULTITRACK only on Mix Console; tagline hidden
   below md; transport hidden on Grade Report and EQ Wizard; header
   play/stop hidden on Learn, What Changed? and Match the Mix (they have
-  their own PLAY; Space still plays; song menu and scrubber stay). The tab/transport row keeps one
-  height on md+ (min-height), so switching tabs doesn't make the header jump. Tabs
+  their own PLAY; Space still plays; song menu and scrubber stay). The tab/transport row is one fixed
+  height on lg+ (the song menu and scrubber shrink instead of wrapping), so switching tabs never moves the page. Tabs
   wrap to two rows on phones instead of scrolling; tabs and transport
   buttons get bigger on touch screens (`pointer-coarse:`).
 - Without an assignment link the app opens on Learn (switched right
@@ -271,10 +297,9 @@ A full critique (26/40) is saved in `.impeccable/critique/`. Decisions:
 - Learn TRY IT (Dec 2026 feedback): a step counts once its control has
   moved since the step opened, even if put back (LOW CUT on/off, pan
   back to C). Step 1 needs PEAK on, then GAIN down until it goes out.
-  Step 3 switches to Drums and step 4 to White Noise automatically;
-  leaving step 3 turns COMP back off. Faders reset on double tap. Step
+  Faders reset on double tap. Step
   10's NEXT sits above the console. The last step offers GO TO
-  CHALLENGES and GO TO CONSOLE. Test noise is ~-27 dBFS RMS, level with
+  CHALLENGES and GO TO CONSOLE. Test noise is ~-27 dBFS RMS in the channel, level with
   the drums.
 - Digital EQ graph draws at screen size and pixel density (sharp), and
   its spectrum uses 1024 bins (it was reading 256 as 1024, drawing
