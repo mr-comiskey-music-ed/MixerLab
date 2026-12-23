@@ -1,7 +1,7 @@
 import { ChallengeTabId, EqSectionId, EQ_LEVELS, LEARN_STEPS, MyMix, StudentSubmission } from '../types/audio';
-import { SCENARIOS } from '../components/ScenarioChallenges';
-import { REFERENCE_PROFILES } from '../components/MatchTheMix';
-import { WHAT_CHANGED_QUESTIONS, whatChangedPct } from '../components/WhatChanged';
+import { SCENARIOS } from './scenarios';
+import { REFERENCE_PROFILES } from './matchMix';
+import { WHAT_CHANGED_QUESTIONS, whatChangedPct } from './whatChanged';
 import { MY_MIX_MIN_WORDS } from '../components/MyMix';
 import { summarizeMixChanges } from './mixChanges';
 import { FREQ_ID_LEVELS, FREQ_BAND_LEVELS, FREQ_TWEAK_LEVELS } from '../components/eqwizard/levels';
@@ -184,22 +184,6 @@ const avgDone = (levels: LevelResult[]) => {
 /** Match the Mix level: 50% for trying a reference plus half its best match score. */
 const matchLevelPct = (best: number) => Math.round(50 + best / 2);
 
-/** Average match % over the references that were tried (references not tried yet are left out). */
-export function matchAverage(matchScores: Record<string, number>): number {
-  if (matchScores.legacy !== undefined) return matchScores.legacy; // older codes stored a single score
-  const tried = REFERENCE_PROFILES.filter((p) => matchScores[p.id] !== undefined);
-  if (!tried.length) return 0;
-  return Math.round(tried.reduce((acc, p) => acc + matchScores[p.id], 0) / tried.length);
-}
-
-/** Grade for Match the Mix over the references that were tried. */
-export function matchGrade(matchScores: Record<string, number>): number {
-  if (matchScores.legacy !== undefined) return matchLevelPct(matchScores.legacy);
-  const tried = REFERENCE_PROFILES.filter((p) => matchScores[p.id] !== undefined);
-  if (!tried.length) return 0;
-  return Math.round(tried.reduce((acc, p) => acc + matchLevelPct(matchScores[p.id]), 0) / tried.length);
-}
-
 /**
  * Each assigned part is scored 0-100 from the levels the student has done (levels not done yet don't count
  * against them; the part shows "4/6 done" instead). Everything the student did starts from 50%.
@@ -220,7 +204,7 @@ export function computeGrade(
     if (!assignment.items.includes(item.id)) continue;
     switch (item.id) {
       case 'learn': {
-        // Steps are finished in order and aren't scored: the grade is the share of steps finished.
+        // Steps aren't scored, only finished or not.
         const steps = scores.learnSteps ?? (scores.learnCompleted ? Array.from({ length: LEARN_STEPS }, (_, i) => i + 1) : []);
         const levels: LevelResult[] = Array.from({ length: LEARN_STEPS }, (_, i) => ({
           id: String(i + 1),

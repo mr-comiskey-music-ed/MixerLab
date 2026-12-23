@@ -26,7 +26,24 @@ intention and explaining their choices.
 
 ## Tech
 - Vite + React 19 + TypeScript + Tailwind v4. `npm run dev` (port 3000),
-  `npm run build`, `npm run lint` (tsc type check). No tests.
+  `npm run build`, `npm run lint` (tsc type check).
+- `npm test` checks codes, grading, autosave, and the activities (`tests/`,
+  no extra packages). `npm run build` runs it first, so a failing test
+  keeps the new version from going live. Old codes in
+  `tests/fixtures/old-codes.json` must always open; never edit them. If a
+  grading rule changes on purpose, update the expected numbers too. Add
+  a test with every new grading rule, code field, or activity.
+- Grading and question logic lives in `src/utils/` (`scenarios.ts`,
+  `whatChanged.ts`, `matchMix.ts`, `assignment.ts`), not in the screens.
+- Speed (measured Dec 2026 on a processor slowed 4x): meters and the song
+  clock live outside React in `src/utils/meterStore.ts`. Moving lights go
+  in `LiveMeters.tsx` and read one value with `useMeter`; never pass
+  meter readings down as props (that redrew the whole console 60 times a
+  second and used 97% of the processor; now about 30%).
+- The sound engine rests after 20 s of silence (`wake`/`restSoon`), only
+  the graphic EQ in use is connected, and songs download only when a tab
+  that plays them opens (`ensureSong`). At most 2 songs stay in memory.
+  `vercel.json` lets browsers keep the audio for a day.
 - Songs: `src/audio/songs.ts`; stems in `public/audio/`.
 - EQ Wizard clips are pre-cut into `public/eq/` and listed in
   `public/eq/clips.json`. Rebuild with `bun scripts/make-eq-clips.ts`

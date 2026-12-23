@@ -1,6 +1,7 @@
 import { LogoIcon, LogoWordmark } from './BrandLogo';
 import React, { useRef } from 'react';
 import { BUILTIN_SONGS } from '../audio/songs';
+import { usePlayTime } from '../utils/meterStore';
 import { TabId, isChallengeTab, tabAccent } from '../types/audio';
 
 interface TransportHeaderProps {
@@ -9,13 +10,10 @@ interface TransportHeaderProps {
   songLoading?: boolean;
   songLoadProgress?: number;
   isPlaying: boolean;
-  isLooping: boolean;
-  currentTime: number;
   duration: number;
   onPlay: () => void;
   onPause: () => void;
   onStop: () => void;
-  onToggleLoop: () => void;
   onSeek: (time: number) => void;
   consoleView: 'analog' | 'digital';
   onToggleConsoleView: (view: 'analog' | 'digital') => void;
@@ -27,19 +25,38 @@ interface TransportHeaderProps {
   statusSlot?: React.ReactNode;
 }
 
+const formatTime = (sec: number) => {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  const tenths = Math.floor((sec % 1) * 10);
+  return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}.${tenths}`;
+};
+
+// The clock and the position slider redraw on their own, so the rest of the header stays still.
+const PlayClock = () => <>{formatTime(usePlayTime())}</>;
+const SongScrubber: React.FC<{ duration: number; onSeek: (time: number) => void }> = ({ duration, onSeek }) => (
+  <input
+    type="range"
+    aria-label="Song position"
+    min={0}
+    max={duration || 8}
+    step={0.1}
+    value={usePlayTime()}
+    onChange={(e) => onSeek(parseFloat(e.target.value))}
+    className="w-28 sm:w-44 accent-meter-400 cursor-pointer"
+  />
+);
+
 export const TransportHeader: React.FC<TransportHeaderProps> = ({
   currentSongId,
   onSelectSong,
   songLoading = false,
   songLoadProgress = 0,
   isPlaying,
-  isLooping,
-  currentTime,
   duration,
   onPlay,
   onPause,
   onStop,
-  onToggleLoop,
   onSeek,
   consoleView,
   onToggleConsoleView,
@@ -51,13 +68,6 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
   statusSlot
 }) => {
   const multiFileInputRef = useRef<HTMLInputElement>(null);
-
-  const formatTime = (sec: number) => {
-    const m = Math.floor(sec / 60);
-    const s = Math.floor(sec % 60);
-    const tenths = Math.floor((sec % 1) * 10);
-    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}.${tenths}`;
-  };
 
   const ownPlayButton = activeTab === 'learn' || activeTab === 'whatchanged' || activeTab === 'match';
 
@@ -223,7 +233,7 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
 
           {/* Timecode Readout */}
           <div className="text-xs font-mono font-bold tabular-nums text-meter-400 bg-zinc-950 px-2 py-1 rounded border border-zinc-850">
-            {formatTime(currentTime)} / {formatTime(duration)}
+            <PlayClock /> / {formatTime(duration)}
           </div>
 
           {/* Scrubber slot: shows the loading bar while a new song downloads, then the playhead slider */}
@@ -246,16 +256,7 @@ export const TransportHeader: React.FC<TransportHeaderProps> = ({
               </span>
             </div>
           ) : (
-            <input
-              type="range"
-              aria-label="Song position"
-              min={0}
-              max={duration || 8}
-              step={0.1}
-              value={currentTime}
-              onChange={(e) => onSeek(parseFloat(e.target.value))}
-              className="w-28 sm:w-44 accent-meter-400 cursor-pointer"
-            />
+            <SongScrubber duration={duration} onSeek={onSeek} />
           )}
         </div>
         )}

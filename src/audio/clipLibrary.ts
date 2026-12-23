@@ -53,9 +53,6 @@ export function loadClipLibrary(): Promise<Manifest> {
 
 export const songTitle = (id: string) => BUILTIN_SONGS.find((s) => s.id === id)?.title ?? id;
 
-/** Songs that have clips in the library, in dropdown order. */
-export const songsWithClips = (m: Manifest) => BUILTIN_SONGS.filter((s) => m.mix.some((c) => c.songId === s.id));
-
 const pick = <T,>(arr: T[]): T => arr[Math.floor(Math.random() * arr.length)];
 
 /** A random full-mix clip of a song, avoiding recently used ones. */

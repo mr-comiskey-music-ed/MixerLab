@@ -2,7 +2,7 @@ import React from 'react';
 import { Knob } from './Knob';
 import { compLightLevel, CompLightLevel } from '../audio/audioEngine';
 
-interface CompKnobProps {
+export interface CompKnobProps {
   value: number;          // 0-100
   gainReductionDb: number; // live gain reduction (positive dB)
   onChange: (val: number) => void;
@@ -33,7 +33,7 @@ const LIGHT_STYLES: Record<CompLightLevel, { lamp: string; text: string; word: s
   }
 };
 
-export const LIGHT_DESCRIPTIONS: Record<CompLightLevel, string> = {
+const LIGHT_DESCRIPTIONS: Record<CompLightLevel, string> = {
   off: 'No compression happening',
   green: 'Light compression (about 1–6 dB of gain reduction)',
   yellow: 'Medium compression (about 6–15 dB of gain reduction)',

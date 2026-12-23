@@ -163,11 +163,3 @@ export function writeSaved(snapshot: WorkSnapshot): boolean {
     return false;
   }
 }
-
-export function clearSaved(): void {
-  try {
-    window.localStorage.removeItem(KEY);
-  } catch {
-    /* nothing to clear */
-  }
-}

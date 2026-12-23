@@ -9,10 +9,14 @@ import { TransportHeader } from './components/TransportHeader';
 import { AnalogConsole } from './components/AnalogConsole';
 import { DigitalConsole } from './components/DigitalConsole';
 import { SignalFlowXRay } from './components/SignalFlowXRay';
-import { ScenarioChallenges, SCENARIOS } from './components/ScenarioChallenges';
-import { WhatChanged, WHAT_CHANGED_QUESTIONS, WHAT_CHANGED_SONG_ID } from './components/WhatChanged';
+import { ScenarioChallenges } from './components/ScenarioChallenges';
+import { SCENARIOS } from './utils/scenarios';
+import { WhatChanged } from './components/WhatChanged';
+import { WHAT_CHANGED_QUESTIONS, WHAT_CHANGED_SONG_ID } from './utils/whatChanged';
 import { ChallengeTabs } from './components/ChallengeTabs';
-import { MatchTheMix, REFERENCE_PROFILES, ReferenceProfile, buildReferenceMix } from './components/MatchTheMix';
+import { publishMeters, getPlayTime, setPlayTime } from './utils/meterStore';
+import { MatchTheMix } from './components/MatchTheMix';
+import { REFERENCE_PROFILES, ReferenceProfile, buildReferenceMix } from './utils/matchMix';
 import { MyMix as MyMixPanel, MY_MIX_MIN_WORDS } from './components/MyMix';
 import { LearnMixer } from './components/LearnMixer';
 import { makeDefaultChannels, makeDefaultMaster } from './utils/mixDefaults';
@@ -45,8 +49,6 @@ export default function App() {
   const [currentSongId, setCurrentSongId] = useState<string>(DEFAULT_SONG_ID);
   const [isPlaying, setIsPlaying] = useState<boolean>(false);
   const [songLoad, setSongLoad] = useState<{ loading: boolean; progress: number }>({ loading: false, progress: 0 });
-  const [isLooping, setIsLooping] = useState<boolean>(true);
-  const [currentTime, setCurrentTime] = useState<number>(0);
   const [duration, setDuration] = useState<number>(8.0);
   const [consoleView, setConsoleView] = useState<'analog' | 'digital'>('analog');
   const [activeTab, setActiveTab] = useState<TabId>('console');
@@ -108,23 +110,6 @@ export default function App() {
 
   // My Mix: the student's own creative mix (kept separate so other tabs can't overwrite it)
   const [myMix, setMyMix] = useState<MyMix | null>(null);
-
-  // Real-time meter visuals
-  const [meterLevels, setMeterLevels] = useState<{
-    channels: { level: number; clipped: boolean; hasSignal?: boolean; compGr?: number }[];
-    masterL: number;
-    masterR: number;
-    masterClipped: boolean;
-    aux1: number;
-    pflActive: boolean;
-  }>({
-    channels: Array(6).fill({ level: 0, clipped: false }),
-    masterL: 0,
-    masterR: 0,
-    masterClipped: false,
-    aux1: 0,
-    pflActive: false
-  });
 
   // ---------- Autosave (kept in this browser only; see utils/autosave.ts) ----------
   // If an earlier session was saved, ask before doing anything. Autosave stays off until the
@@ -232,6 +217,18 @@ export default function App() {
     }
   }, [activeTab, activeScenarioId]);
 
+  // Download the song only once a tab that plays it is open: an EQ Wizard assignment (which has its own
+  // short clips) skips about 6 MB. The very first tab is a placeholder: the app moves to Learn or the
+  // assignment's first part right away (see "An assignment link opens" below).
+  const settledRef = useRef(false);
+  useEffect(() => {
+    if (!settledRef.current) {
+      settledRef.current = true;
+      return;
+    }
+    if (activeTab !== 'eqwizard' && activeTab !== 'grades') audioEngine.ensureSong();
+  }, [activeTab]);
+
   // Initialize engine on mount
   useEffect(() => {
     audioEngine.onLoadProgress = (state) => setSongLoad(state);
@@ -245,21 +242,14 @@ export default function App() {
   // Real-time animation loop for meters & playback scrubber
   useEffect(() => {
     let animId: number;
+    let frame = 0;
     const updateLoop = () => {
       if (!audioEngine.isPlaying) {
-        setMeterLevels({
-          channels: Array(6).fill({ level: 0, clipped: false }),
-          masterL: 0,
-          masterR: 0,
-          masterClipped: false,
-          aux1: 0,
-          pflActive: false
-        });
+        publishMeters(null);
       } else {
-        const activePflIdx = channelsRef.current.findIndex(c => c.soloPfl);
-        const levels = audioEngine.getMeterLevels(activePflIdx >= 0 ? activePflIdx : null);
-        setMeterLevels(levels);
-        setCurrentTime(audioEngine.getCurrentTime());
+        const levels = audioEngine.getMeterLevels(channelsRef.current.some(c => c.soloPfl));
+        // Lights at half the screen's rate still look instant, and cost half as much
+        if (++frame % 2 === 0) publishMeters(levels, audioEngine.getCurrentTime());
       }
       animId = requestAnimationFrame(updateLoop);
     };
@@ -295,7 +285,7 @@ export default function App() {
 
   // Transport actions
   const handlePlay = () => {
-    audioEngine.play(currentTime);
+    audioEngine.play(getPlayTime());
     setIsPlaying(true);
   };
 
@@ -307,24 +297,18 @@ export default function App() {
   const handleStop = () => {
     audioEngine.stop();
     setIsPlaying(false);
-    setCurrentTime(0);
-  };
-
-  const handleToggleLoop = () => {
-    const next = !isLooping;
-    setIsLooping(next);
-    audioEngine.isLooping = next;
+    setPlayTime(0);
   };
 
   const handleSeek = (time: number) => {
-    setCurrentTime(time);
+    setPlayTime(time);
     audioEngine.seek(time);
   };
 
   // Song switching (keeps every knob where it is, renames channels to match the new stems)
   const handleSelectSong = async (songId: string) => {
     setCurrentSongId(songId);
-    setCurrentTime(0);
+    setPlayTime(0);
     const song = BUILTIN_SONGS.find(s => s.id === songId);
     if (song) {
       const renamed = channelsRef.current.map((ch, idx) => ({
@@ -674,7 +658,7 @@ export default function App() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isPlaying, currentTime, activeTab]);
+  }, [isPlaying, activeTab]);
 
   // Scenarios can grey out a channel's EQ when the fix is somewhere else
   const lockedEqChannelIds =
@@ -700,7 +684,6 @@ export default function App() {
         <AnalogConsole
           channels={channels}
           master={master}
-          meterLevels={meterLevels}
           onUpdateChannel={handleUpdateChannel}
           onUpdateMaster={handleUpdateMaster}
           onLoadCustomStem={handleLoadCustomStem}
@@ -716,7 +699,6 @@ export default function App() {
           master={master}
           selectedChannelIndex={selectedDigitalChannelIndex}
           onSelectChannel={setSelectedDigitalChannelIndex}
-          meterLevels={meterLevels}
           onUpdateChannel={handleUpdateChannel}
           onUpdateMaster={handleUpdateMaster}
           onOpenXRay={(channelId, channelName) => setXrayState({ isOpen: true, channelId, channelName })}
@@ -736,13 +718,10 @@ export default function App() {
         songLoading={songLoad.loading}
         songLoadProgress={songLoad.progress}
         isPlaying={isPlaying}
-        isLooping={isLooping}
-        currentTime={currentTime}
         duration={duration}
         onPlay={handlePlay}
         onPause={handlePause}
         onStop={handleStop}
-        onToggleLoop={handleToggleLoop}
         onSeek={handleSeek}
         consoleView={consoleView}
         onToggleConsoleView={setConsoleView}
@@ -802,9 +781,7 @@ export default function App() {
               master={master}
               onUpdateChannel={handleUpdateChannel}
               onUpdateMaster={handleUpdateMaster}
-              meterLevels={meterLevels}
-              onOpenFlow={(channelId, channelName) => setXrayState({ isOpen: true, channelId, channelName })}
-              consoleView={consoleView}
+                  onOpenFlow={(channelId, channelName) => setXrayState({ isOpen: true, channelId, channelName })}
               onToggleConsoleView={setConsoleView}
               isPlaying={isPlaying}
               onPlay={handlePlay}

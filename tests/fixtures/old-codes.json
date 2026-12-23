@@ -1,0 +1,335 @@
+[
+  {
+    "format": "compressed (Dec 2026)",
+    "code": "ML3d.bdDdaoNAEAXgVwnneiw7s-vfXvYVeilSmsaE0sTQaDFF9t3LjDaloShncJ1vdnXGiMhlXTkXQmBCj4in8XPX9aOTzSMIB0RHGBBnMCI7R5C1-rWGteZrLdZaWk2ECbEgnHTGpds_7y9dh-jLRDgiNkxCnkJL-NCON8SmCpR7yvh2t4Strjuq-W79HbEp_jQv6_3PMJ3ulmsdozv-ruiAWwe5NhF2NyuB6vDPSUQcCd-_0VEcivvDpER4QcRxmE5f--0IwlV3GBAxnPsDg_CK2DRMs_6SkFpqhGb9hsw9BHvOaVaV1altCR0iJr66zcRX1hANrxE0co1Co9SoNGprXogZNsSm2BibY4Nsko2yWTEry35mxayYFbNiVsyKWTHrzXqzfjmsWW_Wm_VmvVlfIaVv.bda0ed4a",
+    "name": "Student02 B",
+    "scenarios": {
+      "1": 100,
+      "2": 100,
+      "3": 100,
+      "4": 100,
+      "5": 100,
+      "6": 100,
+      "7": 100
+    },
+    "matchScores": {
+      "ref_free": 37
+    },
+    "learnSteps": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "whatChanged": 6,
+    "myMixWords": "w1x0 w1x1 w1x2 w1x3 w1x4 w1x5 w1x6 w1x7 w1x8 w1x9 w1x10 w1x11 w1x12 w1x13 w1x14 w1x15 w1x16 w1x17 w1x18 w1x19 w1x20 w1x21 w1x22 w1x23 w1x24 w1x25 w1x26 w1x27 w1x28 w1x29 w1x30 w1x31 w1x32 w1x33 w1x34 w1x35 w1x36 w1x37 w1x38",
+    "total": 84,
+    "parts": {
+      "learn": [
+        4,
+        100
+      ],
+      "scenarios": [
+        7,
+        100
+      ],
+      "whatchanged": [
+        1,
+        88
+      ],
+      "match": [
+        1,
+        69
+      ],
+      "mymix": [
+        0,
+        99
+      ],
+      "freqid": [
+        2,
+        69
+      ],
+      "freqband": [
+        2,
+        86
+      ],
+      "freqtweak": [
+        1,
+        63
+      ]
+    }
+  },
+  {
+    "format": "compressed (Dec 2026)",
+    "code": "ML3d.dZDLasMwEEV_Jdz1uGgk-TXbfkKXxpQmUUJI7FDbwSlG_15GISUlBIkDM9K5eiyYIFzWlTHeeyb0EHxMl23oJ-NW7yDsIYYwQ5jQQRYMYfe5G0KA5DmlajhvjpDS3Krx0nVhmA5dgHAknCANkyVHnnIqqKSqJXxr1AHSVAVl_DhbwloVY54XjpCmds_9_p5mydzHPedfRwPcQycStn9u-eIq1vkXV3nqx0j4guA0zt3Pbj2BcNX8EYLx3O8ZhA2kaZgW_RkfW2osLfqCzLwVVuucFrWyOrYtIUAw26tZzfbKCqtwCq_IFYWiVFSKOm2-KcnhJHGyOGmcPE4iJ5OTysm1ybW385JrHWL8BQ.aee08e15",
+    "name": "Student03 C",
+    "scenarios": {},
+    "matchScores": {
+      "ref_free": 55,
+      "ref_rock": 70,
+      "ref_summertime": 1
+    },
+    "learnSteps": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8
+    ],
+    "whatChanged": 1,
+    "myMixWords": "w2x0 w2x1 w2x2 w2x3 w2x4 w2x5 w2x6 w2x7 w2x8 w2x9 w2x10 w2x11 w2x12 w2x13 w2x14 w2x15 w2x16 w2x17 w2x18 w2x19 w2x20 w2x21 w2x22 w2x23",
+    "total": 84,
+    "parts": {
+      "learn": [
+        8,
+        100
+      ],
+      "whatchanged": [
+        1,
+        56
+      ],
+      "match": [
+        3,
+        71
+      ],
+      "mymix": [
+        0,
+        80
+      ],
+      "freqid": [
+        1,
+        86
+      ],
+      "freqband": [
+        1,
+        100
+      ],
+      "freqtweak": [
+        1,
+        93
+      ]
+    }
+  },
+  {
+    "format": "compressed (Dec 2026)",
+    "code": "ML3d.Xc_RauMwEAXQXyn3-WbRjOTY0h_scx-NKbuJU0rrlI1dkmL072XG2cIuNncYoaORViwo0uYuhJSSEGcUPC4fx_G8hPzwE8QzSiBmlBWCIiEQeq_xXtO9Nl4rcUVpicnMZTw9nS7jiNJkend5P7yiaLd188c0jZflZRpRUq7EG0ovVEYmNtyzZcc8EH_stBeUPu-ZO-bAnWz_QLzaemAbvxe39fNfJIxUBvvu25Wy9QxDJY7fO0OmtkJJ8v8EbSNF5Z8ZtRK_UPA2X6fP0-8FxM2OmlEwv5-fBcQBpe-Fq70t1YG9crWr7cKPRq1vuJrayb4OAzGi4NrdwsO1u4mFWkSLZNFY7C1ai84i--aNuBFH4kqciTtxKC7FqbhVt7rNc6tu1a26VbfqVt2q2-g2uo3bZd1Gt9FtdBvdRrfRbXKb3Ca3aXtpQq1f.268609a7",
+    "name": "Student09 I",
+    "scenarios": {
+      "1": 100,
+      "2": 100,
+      "3": 100,
+      "4": 100,
+      "5": 100
+    },
+    "matchScores": {
+      "ref_free": 59,
+      "ref_rock": 28,
+      "ref_summertime": 49
+    },
+    "learnSteps": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9
+    ],
+    "whatChanged": 7,
+    "myMixWords": "w8x0 w8x1 w8x2 w8x3 w8x4 w8x5 w8x6 w8x7 w8x8 w8x9 w8x10 w8x11 w8x12 w8x13 w8x14 w8x15 w8x16 w8x17 w8x18 w8x19 w8x20 w8x21 w8x22 w8x23 w8x24 w8x25 w8x26 w8x27 w8x28 w8x29 w8x30 w8x31 w8x32 w8x33 w8x34 w8x35 w8x36 w8x37 w8x38 w8x39 w8x40 w8x41 w8x42 w8x43 w8x44",
+    "total": 92,
+    "parts": {
+      "learn": [
+        9,
+        100
+      ],
+      "scenarios": [
+        5,
+        100
+      ],
+      "whatchanged": [
+        1,
+        94
+      ],
+      "match": [
+        3,
+        73
+      ],
+      "mymix": [
+        1,
+        100
+      ],
+      "freqid": [
+        3,
+        95
+      ],
+      "freqtweak": [
+        2,
+        82
+      ]
+    }
+  },
+  {
+    "format": "compressed (Dec 2026)",
+    "code": "ML3d.ddDhaoMwFAXgVxnn9ynk3iRa8xSD_RQZa2vH2GxZtbSj-O4jua6wwVBOvEnuZ_SGCUnqZu1cCEGIAxKepvOuP0xSPTyCeEVyxIh0gyCJc4Quoy_jTFyQKmLIe079_nl_6nukumapTsftO1JwVo3nYehP09vQI8Xc-4HUCpWegZFVR3xm5w2prR2birFh3XAlXElHbJDaqFbe7454z_PCGP7MH34wpVIodHQLo_nZrgVQWy8zM7G797qKEgJFKqrqr8Oo--c06hx1vf61Ms_ECxI-xsvwtd9MIK75JSMSxuPhVUBskdpWeMt_Js4d28hb3rUSmbuO6JFwkXh1DzmlpJb0JUPJWLIqWZdcl2ysa2m2brF2sX4xQEwQI8QMMURMUVN0OYMpaoqaoqaoKWqKmqKmeFO8KX75FFO8Kd4Ub4qvMc_f.abd824ff",
+    "name": "Student16 P",
+    "scenarios": {
+      "1": 100,
+      "2": 100,
+      "3": 100
+    },
+    "matchScores": {
+      "ref_free": 77,
+      "ref_rock": 40,
+      "ref_summertime": 50
+    },
+    "learnSteps": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6
+    ],
+    "whatChanged": 6,
+    "myMixWords": "w15x0 w15x1 w15x2 w15x3 w15x4 w15x5 w15x6 w15x7 w15x8 w15x9 w15x10 w15x11 w15x12 w15x13 w15x14 w15x15 w15x16 w15x17 w15x18 w15x19 w15x20 w15x21 w15x22 w15x23 w15x24 w15x25 w15x26 w15x27 w15x28 w15x29 w15x30 w15x31 w15x32 w15x33 w15x34 w15x35 w15x36 w15x37",
+    "total": 81,
+    "parts": {
+      "learn": [
+        6,
+        100
+      ],
+      "scenarios": [
+        3,
+        100
+      ],
+      "whatchanged": [
+        1,
+        88
+      ],
+      "match": [
+        3,
+        78
+      ],
+      "mymix": [
+        0,
+        98
+      ],
+      "freqid": [
+        4,
+        76
+      ],
+      "freqband": [
+        1,
+        52
+      ],
+      "freqtweak": [
+        2,
+        53
+      ]
+    }
+  },
+  {
+    "format": "compressed (Dec 2026)",
+    "code": "ML3d.XZDNasMwEIRfJcx5UrQryT96jR56MKY0jRNKEpfGKUkxevciWSmkSHyDVjurXc24IEjdNsY454QYEfB8-d4O40Xt6gXEHsEQE8IMQRBjCC1qi7qivmhVtC7aZI3EFcESp1TrPOxed-dhQKglEkeETqi0dPSsWLNhSzEU6Ymv5PhA6CrPumVjuZZl98QGoWuEleVye48fEDpv6d1f8hIf78UshZYmrVImdaCUEjnkiCwZNH0ktnev1A3TbCrV_15EleJbqlOqeexHnadq-9BRjMQbAo7T9fSz21xA3NIzEwKmz3EvIN4Ruk44p39qYs9OOadB1ubJtunsOSfX2sa-JwYEXFVvZpUomZppM12mz6wy68wms11cxby4ZbHL4heHGH8B.873dc0b0",
+    "name": "Student23 W",
+    "scenarios": {
+      "1": 100,
+      "2": 100,
+      "3": 100,
+      "4": 100,
+      "5": 100,
+      "6": 100,
+      "7": 100,
+      "8": 100
+    },
+    "matchScores": {
+      "ref_free": 71
+    },
+    "learnSteps": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7,
+      8,
+      9,
+      10,
+      11
+    ],
+    "whatChanged": 3,
+    "myMixWords": "w22x0 w22x1 w22x2 w22x3 w22x4 w22x5 w22x6 w22x7 w22x8 w22x9 w22x10 w22x11 w22x12 w22x13 w22x14",
+    "total": 78,
+    "parts": {
+      "learn": [
+        11,
+        100
+      ],
+      "scenarios": [
+        8,
+        100
+      ],
+      "whatchanged": [
+        1,
+        69
+      ],
+      "match": [
+        1,
+        86
+      ],
+      "mymix": [
+        0,
+        69
+      ],
+      "freqid": [
+        3,
+        76
+      ],
+      "freqband": [
+        4,
+        72
+      ],
+      "freqtweak": [
+        2,
+        54
+      ]
+    }
+  },
+  {
+    "format": "first format (Sep 2026)",
+    "code": "eyJkIjoie1widGltZXN0YW1wXCI6XCIyMDI2LTA5LTIwVDE1OjAwOjAwLjAwMFpcIixcInN0dWRlbnRcIjp7XCJuYW1lXCI6XCJTYW1wbGUgT2xkXCJ9LFwic2NvcmVzXCI6e1wic2NlbmFyaW9zXCI6e1wiMVwiOjEwMCxcIjNcIjoxMDB9LFwibWF0Y2hTY29yZVwiOjY0LFwibGVhcm5Db21wbGV0ZWRcIjp0cnVlLFwidG90YWxQZXJjZW50YWdlXCI6NzB9fSIsImgiOiIwMzNlNmRlOCJ9",
+    "name": "Sample Old",
+    "scenarios": {
+      "1": 100,
+      "3": 100
+    },
+    "matchScores": {
+      "legacy": 64
+    },
+    "learnSteps": null,
+    "whatChanged": 0,
+    "myMixWords": "",
+    "total": 94,
+    "parts": {
+      "learn": [
+        11,
+        100
+      ],
+      "scenarios": [
+        2,
+        100
+      ],
+      "match": [
+        1,
+        82
+      ]
+    }
+  }
+]

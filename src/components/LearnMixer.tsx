@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ChannelSettings, MasterSettings } from '../types/audio';
 import { audioEngine } from '../audio/audioEngine';
+import { useMeter } from '../utils/meterStore';
 import { Knob } from './Knob';
+import { MasterHeader, StereoMeters } from './LiveMeters';
 import { FxPanel } from './FxPanel';
 import { CompKnob } from './CompKnob';
-import { MeterLadder } from './MeterLadder';
 import { FaderScale } from './FaderScale';
 import { DigitalConsole } from './DigitalConsole';
 import { sliderPosToDb, dbToSliderPos } from '../utils/faderCurves';
@@ -15,16 +16,7 @@ interface LearnMixerProps {
   master: MasterSettings;
   onUpdateChannel: (index: number, settings: ChannelSettings) => void;
   onUpdateMaster: (settings: MasterSettings) => void;
-  meterLevels: {
-    channels: { level: number; clipped: boolean; hasSignal?: boolean; compGr?: number }[];
-    masterL: number;
-    masterR: number;
-    masterClipped: boolean;
-    aux1: number;
-    pflActive: boolean;
-  };
   onOpenFlow: (channelId: number, channelName: string) => void;
-  consoleView: 'analog' | 'digital';
   onToggleConsoleView: (view: 'analog' | 'digital') => void;
   isPlaying: boolean;
   onPlay: () => void;
@@ -86,9 +78,7 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
   master,
   onUpdateChannel,
   onUpdateMaster,
-  meterLevels,
   onOpenFlow,
-  consoleView,
   onToggleConsoleView,
   isPlaying,
   onPlay,
@@ -115,12 +105,12 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
   // Channel 1 is the dedicated Interactive Learning Strip
   const chIdx = 0;
   const ch = channels[chIdx] || channels[0];
-  const meter = meterLevels.channels[chIdx] || { level: 0, clipped: false };
-  const compGr = meter.compGr ?? 0;
+  const isClippingLive = useMeter((m) => m.channels[chIdx].clipped);
+  const compGr = useMeter((m) => Math.round(m.channels[chIdx].compGr * 2) / 2);
 
   // A step's TRY IT counts once its control has been moved since the step opened, even if
   // the student puts it back (switching LOW CUT on and off, panning back to center, ...).
-  const isClippingNow = meter.clipped || ch.gain >= 16;
+  const isClippingNow = isClippingLive || ch.gain >= 16;
   const stepStart = useRef<{ step: number; ch: ChannelSettings; master: MasterSettings } | null>(null);
   const [moved, setMoved] = useState<Record<number, boolean>>({});
   const [peakGain, setPeakGain] = useState<number | null>(null); // highest GAIN seen with PEAK on (step 1)
@@ -443,8 +433,7 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
 
   // Helper to render the exact Channel 1 Strip from the mixer console
   const renderChannel1Strip = () => {
-    const isGainHot = ch.gain >= 16;
-    const isClipping = meter.clipped || isGainHot;
+    const isClipping = isClippingNow;
 
     return (
       <div className="w-28 flex flex-col bg-gradient-to-b from-zinc-900 via-zinc-900 to-zinc-950 border border-zinc-800 rounded-lg p-1 gap-1 shadow-xl relative">
@@ -760,28 +749,7 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
     return (
       <div className="w-64 flex flex-col bg-gradient-to-b from-zinc-900 via-zinc-900 to-zinc-950 border-2 border-red-900/60 rounded-lg p-2 gap-2 shadow-2xl">
         {/* Master Header */}
-        <div className="flex items-center justify-between border-b border-zinc-800 pb-1">
-          <span className="text-xs font-mono font-bold text-red-500 uppercase tracking-wider">
-            MASTER SECTION
-          </span>
-          <div className="flex items-center gap-1.5">
-            <div
-              className={`px-1.5 py-1 rounded text-[8px] font-mono font-bold border transition-all ${
-                meterLevels.masterClipped
-                  ? 'bg-red-600 text-white border-red-400 shadow-[0_0_12px_rgba(239,68,68,0.9)] animate-pulse'
-                  : 'bg-zinc-900 text-zinc-600 border-zinc-800'
-              }`}
-              title={meterLevels.masterClipped ? 'MASTER PEAK / CLIPPING DETECTED' : 'Master Peak (Normal)'}
-            >
-              PEAK
-            </div>
-            {meterLevels.pflActive && (
-              <span className="text-[9px] font-mono font-bold bg-amber-500 text-zinc-950 px-1 py-0.5 rounded animate-pulse">
-                SOLO
-              </span>
-            )}
-          </div>
-        </div>
+        <MasterHeader />
 
         {/* Internal FX Engine Controls */}
         <div className="flex flex-col gap-1.5 bg-zinc-950/60 p-2 rounded border border-zinc-850">
@@ -832,24 +800,7 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
 
         {/* Master Stereo Meters */}
         <div className="flex flex-col bg-zinc-950 p-2 rounded border border-zinc-850 gap-1 flex-1 justify-center">
-          <span className="text-[9px] font-mono text-center text-zinc-400 font-bold">
-            STEREO VU METERS (L / R)
-          </span>
-          <div className="flex justify-center gap-4">
-            <MeterLadder
-              level={meterLevels.masterL}
-              clipped={meterLevels.masterClipped}
-              height={180}
-              width={12}
-              showLabels
-            />
-            <MeterLadder
-              level={meterLevels.masterR}
-              clipped={meterLevels.masterClipped}
-              height={180}
-              width={12}
-            />
-          </div>
+          <StereoMeters height={180} width={12} />
         </div>
 
         {/* Main Mix Master Fader */}
@@ -1049,7 +1000,6 @@ export const LearnMixer: React.FC<LearnMixerProps> = ({
                     master={master}
                     selectedChannelIndex={0}
                     onSelectChannel={() => {}}
-                    meterLevels={meterLevels}
                     onUpdateChannel={(idx, settings) => {
                       if (
                         settings.eqLow !== ch.eqLow ||
